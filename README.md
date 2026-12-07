@@ -1,88 +1,75 @@
 # 🧠 EduMind AI
 
-An AI-powered intelligent learning system designed to enhance personalized education by adapting to individual learning styles and providing context-aware responses.
-
----
-
-## 🚀 Overview
-EduMind AI focuses on improving the learning experience by analyzing user input, retrieving relevant knowledge, and generating intelligent responses using modern AI techniques. The system integrates conversational AI with efficient data retrieval to support adaptive learning.
-
----
+A personal tutor that works from your own PDFs, checks the live web for anything current, and adapts how it teaches to you. The language model, your documents and your notes stay on your computer, with no API key or usage fee.
 
 ## 🎯 Features
-- Intelligent question-answering system  
-- Context-aware response generation  
-- Vector-based knowledge retrieval (FAISS)  
-- Memory-based interaction for better continuity  
-- Scalable and modular architecture  
+- **Chat** grounded in your documents, with file and page citations
+- **Live web search** for questions whose answers change, with linked, dated sources
+- **Teaching that adapts**: diagrams, spoken explanations, exercises or flashcards, pitched at your level, with a quick check of understanding
+- **Tests**: 16 multiple-choice questions across four thinking skills, with a score breakdown
+- **Mind maps** and two-host **audio overviews** of the selected documents
+- **Notes** with AI helpers (summarize, explain, key terms, flashcards, quiz, improve)
+- **Learning-format assessment** to set a starting preference, which you can change at any time
 
----
+## 🛠️ How it works
+| Part | Technology |
+|---|---|
+| Language model | [Ollama](https://ollama.com) running `qwen3:4b-instruct` |
+| Search | `all-MiniLM-L6-v2` embeddings in a local Chroma database |
+| Web search | Wikipedia, arXiv and GDELT by default; Tavily, Brave or SerpAPI with a key |
+| Backend | Python, FastAPI (`scripts/`) |
+| Frontend | React, TypeScript (`kimi-chat/`) |
 
-## 🛠️ Tech Stack
-- Python  
-- Machine Learning / AI  
-- FAISS (Vector Search)  
-- NLP (Natural Language Processing)  
-- Git & GitHub  
+PDFs are split into 500-character passages and embedded. For each question, the five closest passages from the selected documents are given to the model along with the question.
 
----
+Each question is routed to your documents, the web, both, or general knowledge. Web pages are read, not just their search snippets, and ranked by relevance, authority and date. Before an answer is shown, every citation is checked: if the cited page doesn't contain the names and numbers in the sentence, the citation is moved or removed. Answers that couldn't be verified as current say so.
 
-## ⚙️ How It Works
-1. User inputs a query  
-2. System processes and converts it into embeddings  
-3. Relevant data is retrieved using FAISS  
-4. AI model generates a contextual response  
-5. Memory module stores interaction for future context  
+### Privacy
+When web search runs, a short search query based on your question goes to the search provider, and EduMind visits the pages it finds. Your documents and notes are never uploaded. Use the **Web** button in chat to turn search off, or set `EDUMIND_SEARCH_PROVIDER=off` in `.env` to stay offline.
 
----
+### Searching the whole web
+The default needs no key but covers only Wikipedia, arXiv and GDELT news, so it can miss breaking news, prices and smaller sites. For full coverage, copy `.env.example` to `.env`, add a `TAVILY_API_KEY`, and restart the backend.
 
-## 📂 Project Structure
-src/ # Core application code
-scripts/ # Supporting scripts
-README.md # Project documentation
-requirements.txt # Dependencies
+## ▶️ Setup
+You need Python 3.11, Node.js and [Ollama](https://ollama.com/download). The default model needs about 4 GB of GPU memory; without a GPU it still runs, but slowly. Commands below are for Windows PowerShell.
 
----
-
-
-## ▶️ Installation & Setup
-
-### 1. Clone the repository
+### 1. Install
+```powershell
 git clone https://github.com/AjayKumar-repo/EduMind.git
-
 cd EduMind
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+npm --prefix kimi-chat install
+```
 
-### 2. Install dependencies
-pip install -r requirements.tx
+### 2. Start the backend
+This also starts EduMind's own Ollama server on port 11435.
+```powershell
+.venv\Scripts\python -m uvicorn scripts.api:app --host 127.0.0.1 --port 8000
+```
 
+### 3. Download the model
+Only needed once (2.5 GB). Run it in a second terminal while the backend is running.
+```powershell
+$env:OLLAMA_HOST = "127.0.0.1:11435"
+ollama pull qwen3:4b-instruct
+```
 
-### 3. Run the project
-python main.py
+### 4. Start the frontend
+```powershell
+npm --prefix kimi-chat start
+```
+Open http://localhost:3000. The frontend must run on port 3000.
 
+The first run needs the internet to download the model, the embedding model and the packages. To use a different model, see `.env.example`.
 
----
+### Run the tests
+```powershell
+.venv\Scripts\python -m unittest discover tests
+```
 
-## 📊 Applications
-- Personalized education systems  
-- AI tutoring assistants  
-- Smart learning platforms  
-- Knowledge retrieval systems  
-
----
-
-## 📌 Future Improvements
-- Model fine-tuning for better accuracy  
-- Web-based user interface  
-- Deployment using cloud platforms  
-- Integration with real-time datasets  
-
----
+## ⚠️ Limits
+A 4-billion-parameter model makes more mistakes than large cloud models. Check important answers against the cited page. Learning formats are preferences, not diagnoses: research doesn't show that matching a "learning style" improves results.
 
 ## 👨‍💻 Author
-**Ajay Kumar**  
-Aspiring AI Engineer | AIML Student  
-
----
-
-## ⭐ Note
-This project is part of my work in developing AI-based adaptive learning systems and reflects my interest in building real-world intelligent applications.
+**Ajay Kumar**: Aspiring AI Engineer, AIML Student

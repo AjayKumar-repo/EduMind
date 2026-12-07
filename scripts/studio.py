@@ -3,24 +3,52 @@ import json
 import logging
 from typing import Dict, List
 
-from scripts.llm_config import CHAT_MODEL, openrouter_chat, parse_json_object
+from scripts.llm_config import CHAT_MODEL, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
 
-MAX_SOURCE_CHARS = 40_000  # ~10k tokens of document text per generation
+MAX_SOURCE_CHARS = 16_000  # ~4k tokens of document text, leaving room for the output in the model's context
+EXCERPTS = 8  # longer documents are sampled as this many evenly spaced passages
+
+# The model is constrained to these shapes while it writes, so replies are always well-formed JSON.
+# Ollama makes the model write keys in alphabetical order, hence name < note < points.
+_LEAF = {"type": "object", "properties": {"name": {"type": "string"}, "note": {"type": "string"}}, "required": ["name", "note"]}
+_BRANCH = {
+    "type": "object",
+    "properties": {"name": {"type": "string"}, "note": {"type": "string"},
+                   "points": {"type": "array", "items": _LEAF, "minItems": 2, "maxItems": 5}},
+    "required": ["name", "note", "points"],
+}
+MINDMAP_SCHEMA = {
+    "type": "object",
+    "properties": {"name": {"type": "string"}, "points": {"type": "array", "items": _BRANCH, "minItems": 4, "maxItems": 7}},
+    "required": ["name", "points"],
+}
+AUDIO_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "title": {"type": "string"},
+        "segments": {"type": "array", "minItems": 14, "maxItems": 22, "items": {
+            "type": "object",
+            "properties": {"speaker": {"type": "string", "enum": ["Maya", "Leo"]}, "text": {"type": "string"}},
+            "required": ["speaker", "text"],
+        }},
+    },
+    "required": ["title", "segments"],
+}
 
 MINDMAP_PROMPT = """Build a study mind map of the material below.
 
 Return ONLY a JSON object, no prose and no code fences, with this shape:
-{{"title": "central topic, 2-5 words",
-  "children": [
-    {{"title": "main branch, 1-4 words", "note": "one short sentence explaining it",
-      "children": [{{"title": "sub-point, 1-5 words", "note": "one short sentence", "children": []}}]}}
+{{"name": "central topic, 2-5 words",
+  "points": [
+    {{"name": "main branch, 1-4 words", "note": "one short sentence explaining it",
+      "points": [{{"name": "sub-point, 1-5 words", "note": "one short sentence"}}]}}
   ]}}
 
 Rules:
 - 4 to 7 main branches covering the material's major themes, in a logical teaching order.
-- Each main branch has 2 to 5 sub-points; go one level deeper only where it clarifies a key idea.
+- Each main branch has 2 to 5 sub-points.
 - Titles are short noun phrases a student would put on a flashcard. Notes are factual and specific to the material.
 - Use only information in the material.
 
@@ -55,14 +83,17 @@ def _clip(text: str) -> str:
     text = text.strip()
     if len(text) <= MAX_SOURCE_CHARS:
         return text
-    return text[:MAX_SOURCE_CHARS] + "\n[...material truncated for length...]"
+    # Sample the whole document rather than only its beginning.
+    size = MAX_SOURCE_CHARS // EXCERPTS
+    step = (len(text) - size) / (EXCERPTS - 1)
+    return "\n[...]\n".join(text[int(i * step) : int(i * step) + size] for i in range(EXCERPTS))
 
 
 def _clean_node(node: dict, depth: int = 0) -> Dict:
-    title = str(node.get("title", "")).strip() or "Untitled"
+    title = str(node.get("name", "")).strip() or "Untitled"
     cleaned = {"title": title[:80], "note": str(node.get("note", "")).strip()[:240], "children": []}
     if depth < 3:
-        for child in node.get("children") or []:
+        for child in node.get("points") or []:
             if isinstance(child, dict):
                 cleaned["children"].append(_clean_node(child, depth + 1))
     return cleaned
@@ -71,7 +102,7 @@ def _clean_node(node: dict, depth: int = 0) -> Dict:
 def build_mindmap(text: str, source_names: List[str]) -> Dict:
     prompt = MINDMAP_PROMPT.format(text=_clip(text), source_names=", ".join(source_names))
     for attempt in range(2):
-        raw = openrouter_chat([{"role": "user", "content": prompt}], model=CHAT_MODEL, timeout=180, max_tokens=6000)
+        raw = llm_chat([{"role": "user", "content": prompt}], model=CHAT_MODEL, response_format=MINDMAP_SCHEMA, max_tokens=3000)
         try:
             tree = _clean_node(parse_json_object(raw))
             if tree["children"]:
@@ -84,7 +115,7 @@ def build_mindmap(text: str, source_names: List[str]) -> Dict:
 def build_audio_script(text: str, source_names: List[str]) -> Dict:
     prompt = AUDIO_PROMPT.format(text=_clip(text), source_names=", ".join(source_names))
     for attempt in range(2):
-        raw = openrouter_chat([{"role": "user", "content": prompt}], model=CHAT_MODEL, timeout=180, max_tokens=6000)
+        raw = llm_chat([{"role": "user", "content": prompt}], model=CHAT_MODEL, response_format=AUDIO_SCHEMA, max_tokens=3000)
         try:
             data = parse_json_object(raw)
             segments = [

@@ -15,12 +15,52 @@ function friendly(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 
-/** Stream a chat answer, calling onDelta with each new piece of text. Resolves with the full text. */
+export type LearningFormat = "pictorial" | "vocal" | "kinesthetic" | "memorizer";
+export type WebMode = "auto" | "on" | "off";
+
+export type WebSource = {
+  id: number;
+  title: string;
+  publisher: string;
+  url: string;
+  published: string | null;
+  date_kind: "published" | "updated";
+  retrieved: string;
+  support: string;
+  official: boolean;
+  cited: boolean;
+  confirms: boolean; // an official page that names the answer but wasn't cited in the text
+};
+export type DocumentSource = { name: string; page: number; excerpt: string };
+
+export type Aid =
+  | { kind: "pictorial"; heading: string; stages: { name: string; parts: string[]; what: string }[] }
+  | { kind: "vocal"; recap: string; terms: { name: string; plain_meaning: string }[] }
+  | { kind: "kinesthetic"; challenge: string; starter_code: string; steps: string[]; worked_solution: string }
+  | { kind: "memorizer"; cards: { cue: string; meaning: string }[]; memory_tip: string };
+export type UnderstandingCheck = { ask: string; good_answer: string };
+
+export type ChatEvent =
+  | { type: "status"; text: string }
+  | { type: "start"; intent: string; route: string; level: string; notice: string | null }
+  | { type: "delta"; text: string }
+  | {
+      type: "done";
+      text: string;
+      notice: string | null;
+      basis: ("web" | "documents" | "general")[];
+      web_sources: WebSource[];
+      document_sources: DocumentSource[];
+    }
+  | { type: "aid"; topic: string; check: UnderstandingCheck; aid: Aid | null }
+  | { type: "error"; text: string };
+
+/** Ask a question, calling onEvent as the answer is prepared. The backend sends one JSON event per line. */
 export async function streamChat(
-  body: { message: string; active_documents: string[]; learning_style?: string | null },
-  onDelta: (chunk: string) => void,
+  body: { message: string; active_documents: string[]; learning_style?: string | null; web_mode: WebMode },
+  onEvent: (event: ChatEvent) => void,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<void> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}/chat/stream`, {
@@ -36,21 +76,24 @@ export async function streamChat(
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
-  let full = "";
+  let buffer = "";
   try {
     for (;;) {
       const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value, { stream: true });
-      if (chunk) {
-        full += chunk;
-        onDelta(chunk);
+      buffer += done ? "\n" : decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event = JSON.parse(line) as ChatEvent;
+        if (event.type === "error") throw new Error(event.text);
+        onEvent(event);
       }
+      if (done) break;
     }
   } catch (error) {
     throw friendly(error);
   }
-  return full;
 }
 
 export type MindMapNode = { title: string; note?: string; children: MindMapNode[] };
@@ -116,6 +159,41 @@ export const notesApi = {
       (d) => d.result,
     ),
 };
+
+// ---------- Learner profile ----------
+export type LevelSetting = "auto" | "beginner" | "intermediate" | "advanced";
+export type Learner = {
+  level_setting: LevelSetting;
+  level: Exclude<LevelSetting, "auto">;
+  evidence: number;
+  evidence_needed: number;
+  suggested_format: LearningFormat | null;
+  topics: { name: string; mastery: number; evidence: number; weak_points: string[] }[];
+};
+export type CheckResult = {
+  verdict: "correct" | "partial" | "misunderstood";
+  comment: string;
+  gap: string | null;
+  learner: Learner;
+};
+
+const send = (method: string, data?: unknown): RequestInit => ({ method, body: data === undefined ? undefined : JSON.stringify(data) });
+
+export const learnerApi = {
+  get: () => jsonRequest<Learner>("/learner"),
+  setLevel: (level_setting: LevelSetting) => jsonRequest<Learner>("/learner", send("PUT", { level_setting })),
+  forget: () => jsonRequest<Learner>("/learner", send("DELETE")),
+  check: (data: { topic: string; ask: string; good_answer: string; answer: string }) =>
+    jsonRequest<CheckResult>("/learner/check", send("POST", data)),
+  feedback: (data: { kind: "too_hard" | "too_easy" | "other_format"; topic: string; format?: LearningFormat }) =>
+    jsonRequest<Learner>("/learner/feedback", send("POST", data)),
+  clearSuggestion: () => jsonRequest<Learner>("/learner/suggestion", send("DELETE")),
+  testResult: (data: { document: string; correct: number; total: number }) =>
+    jsonRequest<Learner>("/learner/test-result", send("POST", data)),
+};
+
+export type WebSearchStatus = { available: boolean; provider: string | null; label: string | null; warning: string | null };
+export const getWebSearchStatus = () => jsonRequest<WebSearchStatus>("/web-search/status");
 
 export async function resetChat(): Promise<void> {
   try {

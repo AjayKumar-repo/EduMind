@@ -7,7 +7,7 @@ import time
 import uuid
 from typing import Dict, List, Optional
 
-from scripts.llm_config import CHAT_MODEL, openrouter_chat
+from scripts.llm_config import CHAT_MODEL, llm_chat
 
 NOTES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_data")
 NOTES_FILE = os.path.join(NOTES_DIR, "notes.json")
@@ -101,4 +101,4 @@ def assist(text: str, action: str) -> str:
         {"role": "system", "content": "You help a student work with their own study notes. Follow the instruction exactly, use Markdown, and add no preamble or closing remarks."},
         {"role": "user", "content": f"{instruction}\n\nNotes:\n---\n{text}\n---"},
     ]
-    return openrouter_chat(messages, model=CHAT_MODEL, timeout=120, max_tokens=3000).strip()
+    return llm_chat(messages, model=CHAT_MODEL, max_tokens=3500).strip()

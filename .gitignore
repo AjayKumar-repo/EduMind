@@ -23,6 +23,9 @@ kimi_memory.json
 node_modules/
 kimi-chat/build/
 
+# Local language models (several GB)
+ollama-models/
+
 # Local logs
 logs/
 

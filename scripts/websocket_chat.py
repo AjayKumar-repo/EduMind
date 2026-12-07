@@ -17,7 +17,7 @@ async def websocket_chat(websocket: WebSocket):
         while True:
             data = await websocket.receive_text()
             try:
-                answer = await answer_question(data)
+                answer = (await answer_question(data))["text"]
             except Exception as e:
                 logger.error(f"WebSocket chat error: {e}")
                 answer = f"Error: {e}"
