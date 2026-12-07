@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUp, Check, Copy, FileText, NotebookPen, RotateCcw, Sparkles, Square, SquarePen } from "lucide-react";
-import { notesApi, resetChat, streamChat } from "../api";
+import { ArrowUp, Check, Copy, FileText, Globe, NotebookPen, RotateCcw, Sparkles, Square, SquarePen, Volume2 } from "lucide-react";
+import {
+  Aid, CheckResult, DocumentSource, getWebSearchStatus, Learner, learnerApi, LearningFormat, notesApi, resetChat, store, streamChat,
+  UnderstandingCheck, WebMode, WebSearchStatus, WebSource,
+} from "../api";
+import { canSpeak, CheckCard, LearningAid, Sources, useSpeech } from "./AnswerExtras";
+import { FORMATS } from "./LearnerMenu";
 import "./chat.css";
 
 export type ChatMessage = {
@@ -11,6 +16,16 @@ export type ChatMessage = {
   text: string;
   streaming?: boolean;
   error?: boolean;
+  status?: string | null; // what the backend is doing right now
+  intent?: string;
+  notice?: string | null;
+  basis?: ("web" | "documents" | "general")[];
+  webSources?: WebSource[];
+  documentSources?: DocumentSource[];
+  topic?: string;
+  check?: UnderstandingCheck;
+  checkResult?: CheckResult;
+  aid?: Aid | null;
 };
 
 export const newMessageId = () => Math.random().toString(36).slice(2, 10);
@@ -19,8 +34,29 @@ type Props = {
   messages: ChatMessage[];
   setMessages: React.Dispatch<React.SetStateAction<ChatMessage[]>>;
   activeDocuments: string[];
-  learningStyle?: string | null;
+  learningStyle?: LearningFormat | null;
+  setLearner: (learner: Learner) => void;
 };
+
+const WEB_MODES: Record<WebMode, { next: WebMode; label: string; hint: string }> = {
+  auto: { next: "on", label: "Web: auto", hint: "Searches the web when a question needs current information" },
+  on: { next: "off", label: "Web: always", hint: "Searches the web for every question" },
+  off: { next: "auto", label: "Web: off", hint: "Never searches the web" },
+};
+
+/** Turn source numbers such as [1] into links to the page, leaving code alone. */
+const linkCitations = (text: string, sources: WebSource[] = []) =>
+  text
+    .split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part.replace(/\[(\d{1,2})\](?!\()/g, (mark, n) => {
+            const source = sources.find((s) => s.id === Number(n));
+            return source ? `[${n}](${source.url.replace(/\(/g, "%28").replace(/\)/g, "%29")} "cite")` : mark;
+          }),
+    )
+    .join("");
 
 const CodeBlock: React.FC<{ className?: string; children?: React.ReactNode }> = ({ className, children }) => {
   const [copied, setCopied] = useState(false);
@@ -56,8 +92,14 @@ const CodeBlock: React.FC<{ className?: string; children?: React.ReactNode }> = 
 const markdownComponents = {
   code: CodeBlock as any,
   pre: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
-  a: ({ href, children }: { href?: string; children?: React.ReactNode }) => (
-    <a href={href} target="_blank" rel="noreferrer">
+  a: ({ href, title, children }: { href?: string; title?: string; children?: React.ReactNode }) => (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className={title === "cite" ? "ch-cite" : undefined}
+      aria-label={title === "cite" ? `Source ${children}` : undefined}
+    >
       {children}
     </a>
   ),
@@ -74,11 +116,12 @@ const Markdown: React.FC<{ text: string }> = React.memo(({ text }) => (
   </ReactMarkdown>
 ));
 
-const MessageActions: React.FC<{ text: string; question?: string; onRetry?: () => void }> = ({ text, question, onRetry }) => {
+const MessageActions: React.FC<{ text: string; noteText: string; question?: string; onRetry?: () => void }> = ({ text, noteText, question, onRetry }) => {
+  const [speaking, toggleSpeech] = useSpeech(text);
   const [copied, setCopied] = useState(false);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const copy = () =>
-    navigator.clipboard.writeText(text).then(() => {
+    navigator.clipboard.writeText(noteText).then(() => {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     });
@@ -87,7 +130,7 @@ const MessageActions: React.FC<{ text: string; question?: string; onRetry?: () =
     setSaveState("saving");
     try {
       const title = (question || "Saved from chat").replace(/\s+/g, " ").trim().slice(0, 80);
-      await notesApi.create({ title, body: text, source: "chat" });
+      await notesApi.create({ title, body: noteText, source: "chat" });
       setSaveState("saved");
     } catch {
       setSaveState("error");
@@ -101,6 +144,17 @@ const MessageActions: React.FC<{ text: string; question?: string; onRetry?: () =
       <button type="button" onClick={copy} aria-label="Copy answer" title="Copy">
         {copied ? <Check size={15} /> : <Copy size={15} />}
       </button>
+      {canSpeak && (
+        <button
+          type="button"
+          onClick={toggleSpeech}
+          aria-label={speaking ? "Stop reading" : "Read aloud"}
+          title={speaking ? "Stop reading" : "Read aloud"}
+          className={speaking ? "is-done" : ""}
+        >
+          <Volume2 size={15} />
+        </button>
+      )}
       <button
         type="button"
         onClick={saveToNotes}
@@ -120,7 +174,81 @@ const MessageActions: React.FC<{ text: string; question?: string; onRetry?: () =
   );
 };
 
-const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, learningStyle }) => {
+/** The answer with its sources written out, for copying and notes. */
+const withSources = (m: ChatMessage) => {
+  const cited = (m.webSources || []).filter((s) => s.cited);
+  if (!cited.length) return m.text;
+  return `${m.text}\n\n**Sources**\n${cited.map((s) => `- [${s.id}] [${s.title}](${s.url}), ${s.publisher}, read ${s.retrieved}`).join("\n")}`;
+};
+
+const Adjust: React.FC<{
+  topic: string;
+  current?: LearningFormat | null;
+  disabled: boolean;
+  onAsk: (question: string, format?: LearningFormat) => void;
+  setLearner: (learner: Learner) => void;
+}> = ({ topic, current, disabled, onAsk, setLearner }) => {
+  const [choosing, setChoosing] = useState(false);
+  const tell = (data: Parameters<typeof learnerApi.feedback>[0]) => learnerApi.feedback(data).then(setLearner).catch(() => undefined);
+  const about = topic ? `"${topic}"` : "that";
+  return (
+    <div className="ch-adjust">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          tell({ kind: "too_hard", topic });
+          onAsk(`That was too hard. Explain ${about} again in a simpler way.`);
+        }}
+      >
+        Too hard
+      </button>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          tell({ kind: "too_easy", topic });
+          onAsk(`That was too easy. Explain ${about} in more depth.`);
+        }}
+      >
+        Too easy
+      </button>
+      <button type="button" disabled={disabled} aria-expanded={choosing} onClick={() => setChoosing((v) => !v)}>
+        Explain another way
+      </button>
+      {choosing &&
+        (Object.keys(FORMATS) as LearningFormat[])
+          .filter((f) => f !== current)
+          .map((f) => (
+            <button
+              key={f}
+              type="button"
+              className="is-format"
+              disabled={disabled}
+              onClick={() => {
+                setChoosing(false);
+                tell({ kind: "other_format", topic, format: f });
+                onAsk(`Explain ${about} again, this time in a ${f} way.`, f);
+              }}
+            >
+              {FORMATS[f].icon} {FORMATS[f].title}
+            </button>
+          ))}
+    </div>
+  );
+};
+
+const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, learningStyle, setLearner }) => {
+  const [webMode, setWebMode] = useState<WebMode>(() => store.get<WebMode>("webMode") ?? "auto");
+  const [webStatus, setWebStatus] = useState<WebSearchStatus | null>(null);
+  useEffect(() => {
+    getWebSearchStatus().then(setWebStatus).catch(() => setWebStatus(null));
+  }, []);
+  const cycleWebMode = () => {
+    const next = WEB_MODES[webMode].next;
+    setWebMode(next);
+    store.set("webMode", next);
+  };
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -151,7 +279,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const ask = useCallback(
-    async (question: string) => {
+    async (question: string, format?: LearningFormat) => {
       const text = question.trim();
       if (!text || isStreaming) return;
 
@@ -171,16 +299,33 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
 
       try {
         await streamChat(
-          { message: text, active_documents: activeDocuments, learning_style: learningStyle },
-          (chunk) => patch((m) => ({ ...m, text: m.text + chunk })),
+          { message: text, active_documents: activeDocuments, learning_style: format ?? learningStyle, web_mode: webMode },
+          (event) => {
+            if (event.type === "status") patch((m) => ({ ...m, status: event.text }));
+            else if (event.type === "start") patch((m) => ({ ...m, status: "Writing", intent: event.intent, notice: event.notice }));
+            else if (event.type === "delta") patch((m) => ({ ...m, text: m.text + event.text }));
+            else if (event.type === "done")
+              patch((m) => ({
+                ...m,
+                streaming: false,
+                status: null,
+                text: event.text,
+                notice: event.notice,
+                basis: event.basis,
+                webSources: event.web_sources,
+                documentSources: event.document_sources,
+              }));
+            else if (event.type === "aid") patch((m) => ({ ...m, topic: event.topic, check: event.check, aid: event.aid }));
+          },
           controller.signal,
         );
-        patch((m) => ({ ...m, streaming: false }));
+        patch((m) => ({ ...m, streaming: false, status: null }));
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") {
-          patch((m) => ({ ...m, streaming: false, text: m.text || "_Stopped._" }));
+          patch((m) => ({ ...m, streaming: false, status: null, text: m.text || "_Stopped._" }));
         } else {
-          patch((m) => ({ ...m, streaming: false, error: true, text: (error as Error).message }));
+          // Keep an answer that already arrived; only its extras failed.
+          patch((m) => (m.basis ? { ...m, status: null } : { ...m, streaming: false, status: null, error: true, text: (error as Error).message }));
         }
       } finally {
         setIsStreaming(false);
@@ -188,7 +333,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
         textareaRef.current?.focus();
       }
     },
-    [activeDocuments, isStreaming, learningStyle, setMessages],
+    [activeDocuments, isStreaming, learningStyle, setMessages, webMode],
   );
 
   const send = () => {
@@ -204,6 +349,9 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
     setMessages((prev) => prev.slice(0, botIndex - 1));
     ask(question.text);
   };
+
+  const saveCheck = (id: string, checkResult: CheckResult) =>
+    setMessages((prev) => prev.map((m) => (m.id === id ? { ...m, checkResult } : m)));
 
   const newChat = async () => {
     abortRef.current?.abort();
@@ -244,8 +392,8 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
             <h2>What are we learning today?</h2>
             <p>
               Ask anything. {activeDocuments.length > 0
-                ? "Answers draw on your selected sources and cite the page."
-                : "Add a PDF in Sources to get answers grounded in your own material."}
+                ? "Answers draw on your selected sources and the live web, and show where they came from."
+                : "It checks the live web for anything current. Add a PDF in Sources to use your own material."}
             </p>
             <div className="ch-suggestions">
               {suggestions.map((s) => (
@@ -269,22 +417,52 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
                   </div>
                   <div className="ch-bot-body">
                     {m.streaming && !m.text ? (
-                      <div className="ch-thinking" aria-label="Kimi is thinking">
+                      <div className="ch-thinking" role="status">
                         <span />
                         <span />
                         <span />
+                        <em>{m.status || "Thinking"}…</em>
                       </div>
                     ) : (
                       <div className={`ch-prose${m.streaming ? " is-streaming" : ""}`}>
-                        <Markdown text={m.text} />
+                        <Markdown text={linkCitations(m.text, m.webSources)} />
                       </div>
                     )}
                     {!m.streaming && m.text && !m.error && (
+                      <>
+                      {m.basis && m.intent !== "chat" && (
+                        <Sources basis={m.basis} web={m.webSources || []} documents={m.documentSources || []} notice={m.notice || null} />
+                      )}
+                      {m.status && (
+                        <div className="ch-thinking" role="status">
+                          <span />
+                          <span />
+                          <span />
+                          <em>{m.status}…</em>
+                        </div>
+                      )}
+                      {m.aid && <LearningAid aid={m.aid} />}
+                      {m.check && (
+                        <CheckCard
+                          check={m.check}
+                          topic={m.topic || ""}
+                          result={m.checkResult}
+                          onResult={(r) => saveCheck(m.id, r)}
+                          onLearner={setLearner}
+                          onReteach={(gap) => ask(`I'm still confused about this: ${gap}. Explain just that part of ${m.topic || "the topic"}, with a new example.`)}
+                          onGoDeeper={() => ask(`I understand the basics of ${m.topic || "this"}. Teach me the next idea that builds on it.`)}
+                        />
+                      )}
                       <MessageActions
                         text={m.text}
+                        noteText={withSources(m)}
                         question={messages[i - 1]?.sender === "user" ? messages[i - 1].text : undefined}
                         onRetry={i === lastBotIndex && i > 0 && messages[i - 1]?.sender === "user" ? () => retry(i) : undefined}
                       />
+                      {i === lastBotIndex && m.check && (
+                        <Adjust topic={m.topic || ""} current={learningStyle} disabled={isStreaming} onAsk={ask} setLearner={setLearner} />
+                      )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -306,7 +484,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
             ref={textareaRef}
             value={input}
             rows={1}
-            placeholder="Ask Kimi about your material…"
+            placeholder="Ask about your material, or anything current…"
             aria-label="Message"
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
@@ -321,6 +499,15 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
               <FileText size={14} />
               <span>{docLabel}</span>
             </span>
+            <button
+              type="button"
+              className={`ch-web is-${webStatus && !webStatus.available ? "off" : webMode}`}
+              onClick={cycleWebMode}
+              title={webStatus?.warning && webMode !== "off" ? `${WEB_MODES[webMode].hint}. ${webStatus.warning}` : WEB_MODES[webMode].hint}
+            >
+              <Globe size={14} />
+              <span>{WEB_MODES[webMode].label}</span>
+            </button>
             <div className="ch-composer-buttons">
               {messages.length > 0 && (
                 <button type="button" className="ch-ghost" onClick={newChat} title="New chat" aria-label="New chat">
@@ -339,6 +526,11 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
             </div>
           </div>
         </form>
+        {webStatus && !webStatus.available && webMode !== "off" && (
+          <p className="ch-web-warning" role="status">
+            {webStatus.warning}
+          </p>
+        )}
         <p className="ch-footnote">Kimi can make mistakes. Check important facts against your sources.</p>
       </div>
     </div>

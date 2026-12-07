@@ -1,5 +1,6 @@
 import React, { useState, useMemo, FC, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { Learner, learnerApi } from './api';
 
 // --- TYPE DEFINITIONS ---
 export type ViewState = 'idle' | 'takingTest' | 'results' | 'history';
@@ -523,9 +524,10 @@ const HistoryView: FC<{
 
 interface TestFeatureProps {
     activeDocuments: string[];
+    onLearner?: (learner: Learner) => void;
 }
 
-const TestFeature: FC<TestFeatureProps> = ({ activeDocuments }) => {
+const TestFeature: FC<TestFeatureProps> = ({ activeDocuments, onLearner }) => {
     const [currentView, setCurrentView] = useState<ViewState>('idle');
     const [isLoading, setIsLoading] = useState(false);
     const [testData, setTestData] = useState<TestData | null>(null);
@@ -630,6 +632,11 @@ const TestFeature: FC<TestFeatureProps> = ({ activeDocuments }) => {
 
         const newResult: PerformanceResult = { testId: testData.testId, scores, timestamp: Date.now() };
         setPerformanceHistory(prev => [...prev, newResult]);
+        // The score also helps chat pitch its explanations at the right level.
+        const totals = Object.values(scores).reduce((sum, s) => ({ correct: sum.correct + s.score, total: sum.total + s.total }), { correct: 0, total: 0 });
+        if (totals.total > 0) {
+            learnerApi.testResult({ document: activeDocuments[0] || "", ...totals }).then(onLearner).catch(() => undefined);
+        }
         setCurrentView('results');
     };
    

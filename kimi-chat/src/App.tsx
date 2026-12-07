@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from "react";
 import {
-  BarChart3, Brain, ChevronRight, ClipboardCheck, Ear, Eye, FileText, Hand, Headphones,
+  BarChart3, Brain, ChevronRight, ClipboardCheck, FileText, Headphones,
   MessageSquare, Network, NotebookPen, Plus, Sparkles, X,
 } from "lucide-react";
 import TestFeature from './TestFeature';
@@ -11,6 +11,8 @@ import ChatView, { ChatMessage, newMessageId } from './chat/ChatView';
 import AudioOverview from './studio/AudioOverview';
 import MindMap from './studio/MindMap';
 import NotesView from './notes/NotesView';
+import LearnerMenu, { FORMATS } from './chat/LearnerMenu';
+import { Learner, learnerApi, LearningFormat } from './api';
 
 // Types
 type Message = ChatMessage;
@@ -109,7 +111,7 @@ const apiService = {
     if (!response.ok) throw new Error("Failed to fetch daily quote");
     return response.json();
   },
-  // Summarization goes through the backend so the OpenRouter key never reaches the browser.
+  // Summarization goes through the backend, which runs the local model.
   summarizeText: async (text: string, signal?: AbortSignal): Promise<string> => {
     const response = await fetch(`${API_BASE_URL}/summarize`, {
       method: "POST",
@@ -176,6 +178,9 @@ const App: React.FC = () => {
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
   const [documents, setDocuments] = useState<Document[]>([]);
 
+  // What EduMind has learned about the student (level, topics), kept by the backend
+  const [learner, setLearner] = useState<Learner | null>(null);
+
   // Daily quote
   const [dailyQuote, setDailyQuote] = useState<string | null>(null);
 
@@ -190,6 +195,7 @@ const App: React.FC = () => {
     if (!isAuthenticated) return; // Don't fetch data if not logged in
 
     const controller = new AbortController();
+    learnerApi.get().then(setLearner).catch(() => setLearner(null));
 
     const fetchInitialData = async () => {
       // Fetch documents
@@ -249,14 +255,13 @@ const App: React.FC = () => {
     }
   };
 
-  const getLearnerIcon = (style: string) => {
-    switch (style.toLowerCase()) {
-        case 'pictorial': return <Eye size={15} />;
-        case 'vocal': return <Ear size={15} />;
-        case 'kinesthetic': return <Hand size={15} />;
-        case 'memorizer': return <Brain size={15} />;
-        default: return null;
-    }
+  const savedFormat = assessmentResult?.learning_style?.toLowerCase();
+  const learningFormat = savedFormat && savedFormat in FORMATS ? (savedFormat as LearningFormat) : null;
+
+  const changeFormat = (format: LearningFormat) => {
+    const result = { learning_style: format, description: FORMATS[format].hint };
+    setAssessmentResult(result);
+    localStorage.setItem('assessmentResult', JSON.stringify(result));
   };
 
   const handleDocumentToggle = (docName: string) => {
@@ -331,7 +336,7 @@ const App: React.FC = () => {
 
       setMessages(prev => [
         ...prev,
-        botNote(`Your learning style is **${data.learning_style}**. ${data.description} I'll shape my explanations around that.`),
+        botNote(`You seem to prefer **${data.learning_style}** explanations, so I'll start with those. You can change this at any time from the badge at the top.`),
       ]);
       setCurrentView("chat");
     } catch (error) {
@@ -384,7 +389,8 @@ const App: React.FC = () => {
       messages={messages}
       setMessages={setMessages}
       activeDocuments={activeDocsForTest}
-      learningStyle={assessmentResult?.learning_style}
+      learningStyle={learningFormat}
+      setLearner={setLearner}
     />
   );
 
@@ -545,7 +551,7 @@ const App: React.FC = () => {
          // Fallback to chat view if user tries to access documents view during compulsory assessment
         return localStorage.getItem('assessmentResult') ? renderDocuments() : renderAssessment();
       case 'test':
-        return <TestFeature activeDocuments={activeDocsForTest} />;
+        return <TestFeature activeDocuments={activeDocsForTest} onLearner={setLearner} />;
       case 'reports':
         return <ReportsFeature assessmentResult={assessmentResult} />;
       case 'mindmap':
@@ -2123,12 +2129,7 @@ const App: React.FC = () => {
             <span className="app-logo">
               <span className="app-logo-mark" aria-hidden="true"><Sparkles size={16} /></span>
               EduMind
-              {assessmentResult && (
-                <span title={`Learning style: ${assessmentResult.learning_style}`} className="learner-icon">
-                  {getLearnerIcon(assessmentResult.learning_style)}
-                  <span>{assessmentResult.learning_style}</span>
-                </span>
-              )}
+              <LearnerMenu format={learningFormat} onFormat={changeFormat} learner={learner} setLearner={setLearner} />
             </span>
             <div className="nav-buttons">
               <button onClick={() => setCurrentView('chat')} className={currentView === 'chat' ? 'active' : ''} disabled={currentView === 'assessment'}><MessageSquare size={15} /> Chat</button>

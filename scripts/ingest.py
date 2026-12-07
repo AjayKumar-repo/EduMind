@@ -72,6 +72,12 @@ def _build_vectorstore_sync() -> Chroma:
 
     splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
     chunks = splitter.split_documents(all_documents)
+    # Number the chunks within each document, so chat can look up how a document begins.
+    counts: dict = {}
+    for chunk in chunks:
+        source = chunk.metadata["source"]
+        chunk.metadata["chunk"] = counts.get(source, 0)
+        counts[source] = chunk.metadata["chunk"] + 1
     vectorstore.add_documents(chunks)
     logger.info(f"Chroma vector store rebuilt with {len(chunks)} chunks from {len({d.metadata['source'] for d in all_documents})} document(s).")
     return vectorstore

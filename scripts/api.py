@@ -1,8 +1,10 @@
 import asyncio
+import json
 import logging
 import os
+import re
 from contextlib import asynccontextmanager
-from typing import List, Optional
+from typing import List, Literal, Optional
 
 import pypdf
 from fastapi import FastAPI, File, HTTPException, Path, UploadFile
@@ -11,12 +13,15 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 # llm_config loads .env, so import it before anything that reads settings.
-from scripts.llm_config import CHAT_MODEL, TEST_MODEL, UTILITY_MODEL, LLMError, get_api_key, openrouter_chat
+from scripts.llm_config import (
+    CHAT_MODEL, TEST_MODEL, UTILITY_MODEL, LLMError, llm_chat, missing_models, server_running, start_server,
+)
 from scripts.assessment import router as assessment_router
-from scripts.chatbot import answer_question, clear_history, stream_answer
+from scripts.chatbot import answer_question, chat_events, clear_history
 from scripts.studio import build_audio_script, build_mindmap
-from scripts import notes_store
+from scripts import notes_store, web_search
 from scripts.ingest import PDF_DIRECTORY, rebuild_vectorstore
+from scripts.learner import router as learner_router
 from scripts.reports_feature import router as reports_router
 from scripts.test_feature import create_mcq_test
 from scripts.websocket_chat import router as ws_router
@@ -29,11 +34,19 @@ MAX_SUMMARY_CHARS = 8000
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if not get_api_key():
-        logging.warning("OPENROUTER_API_KEY is not set: chat, quotes, summaries and tests will fail.")
-    logging.info(f"Models: chat={CHAT_MODEL}, tests={TEST_MODEL}, utility={UTILITY_MODEL}")
+    model_server = await asyncio.to_thread(start_server)
+    missing = await asyncio.to_thread(missing_models)
+    if missing:
+        logging.warning(f"AI features won't work until these models are downloaded (see README): {', '.join(missing)}")
+    logging.info(f"Local models: chat={CHAT_MODEL}, tests={TEST_MODEL}, utility={UTILITY_MODEL}")
+    search = web_search.status()
+    logging.log(logging.INFO if search["available"] else logging.WARNING, f"Web search: {search['warning'] or search['label']}")
     await rebuild_vectorstore()
-    yield
+    try:
+        yield
+    finally:
+        if model_server:
+            model_server.terminate()
 
 
 app = FastAPI(title="EduMind API", lifespan=lifespan)
@@ -48,6 +61,7 @@ app.add_middleware(
 
 app.include_router(assessment_router)
 app.include_router(ws_router)
+app.include_router(learner_router)
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"])
 
 
@@ -73,6 +87,7 @@ class ChatRequest(BaseModel):
     message: str
     active_documents: Optional[List[str]] = None
     learning_style: Optional[str] = None
+    web_mode: Literal["auto", "on", "off"] = "auto"
 
 
 class StudioRequest(BaseModel):
@@ -102,14 +117,16 @@ class SummarizeRequest(BaseModel):
 
 @app.get("/")
 def read_root():
-    return {"message": "EduMind API is up and running.", "api_key_configured": bool(get_api_key())}
+    return {"message": "EduMind API is up and running."}
 
 
 @app.get("/health")
 def health():
     return {
         "status": "ok",
-        "api_key_configured": bool(get_api_key()),
+        "model_server_running": server_running(),
+        "missing_models": missing_models(),
+        "web_search": web_search.status(),
         "models": {"chat": CHAT_MODEL, "tests": TEST_MODEL, "utility": UTILITY_MODEL},
     }
 
@@ -120,48 +137,40 @@ async def chat_endpoint(req: ChatRequest):
         raise HTTPException(status_code=400, detail="Message is empty.")
     logging.info(f"Chat request (documents: {req.active_documents})")
     try:
-        answer = await answer_question(req.message, req.active_documents, req.learning_style)
-        return {"answer": answer}
+        done = await answer_question(req.message, req.active_documents, req.learning_style, req.web_mode)
+        return {"answer": done["text"], **{k: done[k] for k in ("notice", "basis", "web_sources", "document_sources")}}
     except Exception as e:
         logging.error(f"Chat endpoint error: {e}", exc_info=not isinstance(e, LLMError))
         raise llm_http_error(e)
 
 
-_STREAM_END = object()
-
-
 @app.post("/chat/stream")
 async def chat_stream_endpoint(req: ChatRequest):
-    """Stream the answer as plain text chunks while it is being written."""
+    """Stream the answer as one JSON event per line (see chatbot.chat_events)."""
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="Message is empty.")
-    logging.info(f"Streaming chat request (documents: {req.active_documents})")
-    generator = stream_answer(req.message, req.active_documents, req.learning_style)
+    logging.info(f"Streaming chat request (documents: {req.active_documents}, web: {req.web_mode})")
 
-    # Pull the first chunk before responding, so a bad key or model surfaces as a proper HTTP error.
-    try:
-        first = await asyncio.to_thread(next, generator, _STREAM_END)
-    except Exception as e:
-        logging.error(f"Chat stream error: {e}", exc_info=not isinstance(e, LLMError))
-        raise llm_http_error(e)
-
-    def rest():
-        if first is _STREAM_END:
-            return
-        yield first
+    def lines():
         try:
-            yield from generator
+            for event in chat_events(req.message, req.active_documents, req.learning_style, req.web_mode):
+                yield json.dumps(event, ensure_ascii=False) + "\n"
         except LLMError as e:
-            yield f"\n\n⚠️ {e}"
+            yield json.dumps({"type": "error", "text": str(e)}) + "\n"
         except Exception as e:
             logging.error(f"Chat stream interrupted: {e}", exc_info=True)
-            yield "\n\n⚠️ The answer was interrupted. Please try again."
+            yield json.dumps({"type": "error", "text": "The answer was interrupted. Please try again."}) + "\n"
 
     return StreamingResponse(
-        rest(),
-        media_type="text/plain; charset=utf-8",
+        lines(),
+        media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@app.get("/web-search/status")
+def web_search_status():
+    return web_search.status()
 
 
 @app.post("/chat/reset")
@@ -193,7 +202,7 @@ async def get_daily_quote():
     )
     try:
         content = await asyncio.to_thread(
-            openrouter_chat, [{"role": "user", "content": prompt}], UTILITY_MODEL, 30
+            llm_chat, [{"role": "user", "content": prompt}], UTILITY_MODEL, max_tokens=80, temperature=0.9
         )
         return {"quote": content.strip().strip('"').strip()}
     except Exception as e:
@@ -203,7 +212,7 @@ async def get_daily_quote():
 
 @app.post("/summarize")
 async def summarize_text(req: SummarizeRequest):
-    """Summarize highlighted text. Keeps the OpenRouter key on the server."""
+    """Summarize highlighted text."""
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="No text provided.")
@@ -211,7 +220,7 @@ async def summarize_text(req: SummarizeRequest):
         raise HTTPException(status_code=400, detail=f"Text is too long to summarize (max {MAX_SUMMARY_CHARS} characters).")
     messages = [{"role": "user", "content": f'Provide a concise summary or definition for the following: "{text}"'}]
     try:
-        summary = await asyncio.to_thread(openrouter_chat, messages, UTILITY_MODEL, 60)
+        summary = await asyncio.to_thread(llm_chat, messages, UTILITY_MODEL, max_tokens=600)
         return {"summary": summary.strip()}
     except Exception as e:
         logging.error(f"Error summarizing text: {e}")
@@ -255,10 +264,19 @@ async def delete_document_endpoint(doc_name: str = Path(..., description="The na
         raise HTTPException(status_code=500, detail=f"Could not delete file: {e}")
 
 
+_BIBLIOGRAPHY = re.compile(r"^[ 	]*(?:\d+\.?[ 	]+)?(?:references|bibliography|works cited)[ 	]*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _drop_bibliography(text: str) -> str:
+    """Cut the reference list off the end, so tests and mind maps aren't built from journal names and page numbers."""
+    headings = [m.start() for m in _BIBLIOGRAPHY.finditer(text) if m.start() > len(text) / 2]
+    return text[: headings[-1]] if headings else text
+
+
 def _extract_pdf_text(file_path: str) -> str:
     with open(file_path, "rb") as f:
         reader = pypdf.PdfReader(f)
-        return "\n".join(page.extract_text() or "" for page in reader.pages)
+        return _drop_bibliography("\n".join(page.extract_text() or "" for page in reader.pages))
 
 
 @app.get("/document-text/{doc_name:path}")
@@ -349,8 +367,8 @@ async def note_assist_endpoint(req: NoteAssistRequest):
     text = req.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Write or select some text first.")
-    if len(text) > 30_000:
-        raise HTTPException(status_code=400, detail="That's too much text at once (max 30,000 characters). Select a smaller part.")
+    if len(text) > 14_000:
+        raise HTTPException(status_code=400, detail="That's too much text at once (max 14,000 characters). Select a smaller part.")
     try:
         return {"result": await asyncio.to_thread(notes_store.assist, text, req.action)}
     except Exception as e:
