@@ -16,6 +16,12 @@ The language model, your files and your notes never leave your computer.
 
 [Features](#features) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Configuration](#configuration) · [Evaluation](#evaluation) · [Project structure](#project-structure)
 
+<br/>
+
+<img src="docs/screenshot-chat.png" alt="EduMind chat answering a question about photosynthesis from an uploaded PDF, with Strict sources on, a page citation and the supporting excerpt" width="900"/>
+
+<sub>Strict sources on: the answer comes from the selected PDF, with its page and the passage that supports it.</sub>
+
 </div>
 
 ---
