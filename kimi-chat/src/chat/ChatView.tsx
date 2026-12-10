@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArrowUp, Check, Copy, FileText, Globe, NotebookPen, RotateCcw, Sparkles, Square, SquarePen, Volume2 } from "lucide-react";
+import { ArrowUp, Check, Copy, FileText, Globe, NotebookPen, RotateCcw, ShieldCheck, Sparkles, Square, SquarePen, Volume2 } from "lucide-react";
 import {
   Aid, CheckResult, DocumentSource, getWebSearchStatus, Learner, learnerApi, LearningFormat, notesApi, resetChat, store, streamChat,
   UnderstandingCheck, WebMode, WebSearchStatus, WebSource,
@@ -22,6 +22,7 @@ export type ChatMessage = {
   basis?: ("web" | "documents" | "general")[];
   webSources?: WebSource[];
   documentSources?: DocumentSource[];
+  declined?: boolean; // strict sources found no evidence
   topic?: string;
   check?: UnderstandingCheck;
   checkResult?: CheckResult;
@@ -249,6 +250,12 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
     setWebMode(next);
     store.set("webMode", next);
   };
+  const [strictChosen, setStrictChosen] = useState<boolean>(() => store.get<boolean>("strictSources") ?? false);
+  const strict = strictChosen && activeDocuments.length > 0;
+  const toggleStrict = () => {
+    setStrictChosen(!strictChosen);
+    store.set("strictSources", !strictChosen);
+  };
   const [input, setInput] = useState("");
   const [isStreaming, setIsStreaming] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -279,7 +286,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
   useEffect(() => () => abortRef.current?.abort(), []);
 
   const ask = useCallback(
-    async (question: string, format?: LearningFormat) => {
+    async (question: string, format?: LearningFormat, useStrict = strict) => {
       const text = question.trim();
       if (!text || isStreaming) return;
 
@@ -299,7 +306,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
 
       try {
         await streamChat(
-          { message: text, active_documents: activeDocuments, learning_style: format ?? learningStyle, web_mode: webMode },
+          { message: text, active_documents: activeDocuments, learning_style: format ?? learningStyle, web_mode: webMode, strict: useStrict },
           (event) => {
             if (event.type === "status") patch((m) => ({ ...m, status: event.text }));
             else if (event.type === "start") patch((m) => ({ ...m, status: "Writing", intent: event.intent, notice: event.notice }));
@@ -314,6 +321,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
                 basis: event.basis,
                 webSources: event.web_sources,
                 documentSources: event.document_sources,
+                declined: event.declined,
               }));
             else if (event.type === "aid") patch((m) => ({ ...m, topic: event.topic, check: event.check, aid: event.aid }));
           },
@@ -333,7 +341,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
         textareaRef.current?.focus();
       }
     },
-    [activeDocuments, isStreaming, learningStyle, setMessages, webMode],
+    [activeDocuments, isStreaming, learningStyle, setMessages, strict, webMode],
   );
 
   const send = () => {
@@ -392,7 +400,9 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
             <h2>What are we learning today?</h2>
             <p>
               Ask anything. {activeDocuments.length > 0
-                ? "Answers draw on your selected sources and the live web, and show where they came from."
+                ? strict
+                  ? "Strict sources is on: answers come only from your selected sources, or it says they don't cover it."
+                  : "Answers draw on your selected sources and the live web, and show where they came from."
                 : "It checks the live web for anything current. Add a PDF in Sources to use your own material."}
             </p>
             <div className="ch-suggestions">
@@ -431,7 +441,14 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
                     {!m.streaming && m.text && !m.error && (
                       <>
                       {m.basis && m.intent !== "chat" && (
-                        <Sources basis={m.basis} web={m.webSources || []} documents={m.documentSources || []} notice={m.notice || null} />
+                        <Sources basis={m.basis} web={m.webSources || []} documents={m.documentSources || []} notice={m.notice || null} declined={m.declined} />
+                      )}
+                      {m.declined && i === lastBotIndex && messages[i - 1]?.sender === "user" && (
+                        <div className="ch-adjust">
+                          <button type="button" disabled={isStreaming} onClick={() => ask(messages[i - 1].text, undefined, false)}>
+                            Answer without strict sources
+                          </button>
+                        </div>
                       )}
                       {m.status && (
                         <div className="ch-thinking" role="status">
@@ -501,12 +518,28 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
             </span>
             <button
               type="button"
-              className={`ch-web is-${webStatus && !webStatus.available ? "off" : webMode}`}
+              className={`ch-web is-${strict || (webStatus && !webStatus.available) ? "off" : webMode}`}
               onClick={cycleWebMode}
-              title={webStatus?.warning && webMode !== "off" ? `${WEB_MODES[webMode].hint}. ${webStatus.warning}` : WEB_MODES[webMode].hint}
+              disabled={strict}
+              title={strict ? "Strict sources doesn't use the web" : webStatus?.warning && webMode !== "off" ? `${WEB_MODES[webMode].hint}. ${webStatus.warning}` : WEB_MODES[webMode].hint}
             >
               <Globe size={14} />
-              <span>{WEB_MODES[webMode].label}</span>
+              <span>{strict ? WEB_MODES.off.label : WEB_MODES[webMode].label}</span>
+            </button>
+            <button
+              type="button"
+              className={`ch-web ch-strict is-${strict ? "on" : "off"}`}
+              onClick={toggleStrict}
+              disabled={activeDocuments.length === 0}
+              aria-pressed={strict}
+              title={
+                activeDocuments.length === 0
+                  ? "Select a document in Sources to use strict sources"
+                  : "Answers only when a passage in your sources supports it. Fewer made-up answers, but it sometimes refuses a question your sources do cover."
+              }
+            >
+              <ShieldCheck size={14} />
+              <span>Strict sources</span>
             </button>
             <div className="ch-composer-buttons">
               {messages.length > 0 && (
@@ -526,7 +559,7 @@ const ChatView: React.FC<Props> = ({ messages, setMessages, activeDocuments, lea
             </div>
           </div>
         </form>
-        {webStatus && !webStatus.available && webMode !== "off" && (
+        {webStatus && !webStatus.available && webMode !== "off" && !strict && (
           <p className="ch-web-warning" role="status">
             {webStatus.warning}
           </p>

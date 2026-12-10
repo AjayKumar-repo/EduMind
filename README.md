@@ -4,6 +4,7 @@ A personal tutor that works from your own PDFs, checks the live web for anything
 
 ## 🎯 Features
 - **Chat** grounded in your documents, with file and page citations
+- **Strict sources** (optional): answers only when a passage in your documents supports it
 - **Live web search** for questions whose answers change, with linked, dated sources
 - **Teaching that adapts**: diagrams, spoken explanations, exercises or flashcards, pitched at your level, with a quick check of understanding
 - **Tests**: 16 multiple-choice questions across four thinking skills, with a score breakdown
@@ -23,6 +24,11 @@ A personal tutor that works from your own PDFs, checks the live web for anything
 PDFs are split into 500-character passages and embedded. For each question, the five closest passages from the selected documents are given to the model along with the question.
 
 Each question is routed to your documents, the web, both, or general knowledge. Web pages are read, not just their search snippets, and ranked by relevance, authority and date. Before an answer is shown, every citation is checked: if the cited page doesn't contain the names and numbers in the sentence, the citation is moved or removed. Answers that couldn't be verified as current say so.
+
+### Strict sources
+Turn on **Strict sources** in chat to answer only from the selected documents, without web search. For each question, the model must first copy a sentence that answers it, and code checks that the sentence is really there. If not, EduMind declines and shows the closest passages.
+
+The check makes mistakes in both directions. In our research test on 200 questions, it cut unsupported answers from 43% to 16%, but correct answers also fell from 92% to 78%, because it turned away questions the source does answer. The app uses a lighter search than that test. On 120 development questions, the app's check turned away 10 of 60 answerable questions and let through 9 of 60 unanswerable ones. Summaries, quizzes and exercises are written from your sources but can't be checked this way.
 
 ### Privacy
 When web search runs, a short search query based on your question goes to the search provider, and EduMind visits the pages it finds. Your documents and notes are never uploaded. Use the **Web** button in chat to turn search off, or set `EDUMIND_SEARCH_PROVIDER=off` in `.env` to stay offline.

@@ -88,6 +88,7 @@ class ChatRequest(BaseModel):
     active_documents: Optional[List[str]] = None
     learning_style: Optional[str] = None
     web_mode: Literal["auto", "on", "off"] = "auto"
+    strict: bool = False  # answer only from active_documents, after checking for evidence
 
 
 class StudioRequest(BaseModel):
@@ -137,8 +138,8 @@ async def chat_endpoint(req: ChatRequest):
         raise HTTPException(status_code=400, detail="Message is empty.")
     logging.info(f"Chat request (documents: {req.active_documents})")
     try:
-        done = await answer_question(req.message, req.active_documents, req.learning_style, req.web_mode)
-        return {"answer": done["text"], **{k: done[k] for k in ("notice", "basis", "web_sources", "document_sources")}}
+        done = await answer_question(req.message, req.active_documents, req.learning_style, req.web_mode, req.strict)
+        return {"answer": done["text"], **{k: done[k] for k in ("notice", "basis", "web_sources", "document_sources", "declined")}}
     except Exception as e:
         logging.error(f"Chat endpoint error: {e}", exc_info=not isinstance(e, LLMError))
         raise llm_http_error(e)
@@ -149,11 +150,11 @@ async def chat_stream_endpoint(req: ChatRequest):
     """Stream the answer as one JSON event per line (see chatbot.chat_events)."""
     if not req.message.strip():
         raise HTTPException(status_code=400, detail="Message is empty.")
-    logging.info(f"Streaming chat request (documents: {req.active_documents}, web: {req.web_mode})")
+    logging.info(f"Streaming chat request (documents: {req.active_documents}, web: {req.web_mode}, strict: {req.strict})")
 
     def lines():
         try:
-            for event in chat_events(req.message, req.active_documents, req.learning_style, req.web_mode):
+            for event in chat_events(req.message, req.active_documents, req.learning_style, req.web_mode, strict=req.strict):
                 yield json.dumps(event, ensure_ascii=False) + "\n"
         except LLMError as e:
             yield json.dumps({"type": "error", "text": str(e)}) + "\n"

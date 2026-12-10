@@ -95,6 +95,8 @@ def start_server() -> Optional[subprocess.Popen]:
         "OLLAMA_KV_CACHE_TYPE": "q8_0",
         "OLLAMA_NUM_PARALLEL": "1",
         "OLLAMA_MAX_LOADED_MODELS": "1",
+        # Old prompts are otherwise kept in system RAM (over 1 GB), which crashed the model on an 8 GB laptop.
+        "LLAMA_ARG_CACHE_RAM": os.getenv("LLAMA_ARG_CACHE_RAM", "0"),
     }
     with open(ROOT / "logs" / "ollama.log", "ab") as log:
         process = subprocess.Popen([exe, "serve"], env=env, stdout=log, stderr=log)

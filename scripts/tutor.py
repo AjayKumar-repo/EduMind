@@ -69,6 +69,11 @@ class Plan:
     time_sensitive: bool
 
 
+def about_documents(question: str) -> bool:
+    """Whether the message talks about the uploaded files themselves, as in "who wrote this paper?"."""
+    return bool(_ABOUT_DOCUMENTS.search(question))
+
+
 def plan(question: str, history: List[Dict[str, str]], documents: List[str], web_mode: str, today: date) -> Plan:
     """Work out what the student wants and where the answer should come from. web_mode is auto, on or off."""
     time_sensitive = bool(_TIME_SENSITIVE.search(question))
@@ -95,13 +100,13 @@ Return JSON:
     except (ValueError, KeyError) as e:
         logger.warning(f"Routing reply unusable, using rules only: {e}")
 
-    about_documents = bool(documents) and bool(_ABOUT_DOCUMENTS.search(question))
+    about_files = bool(documents) and about_documents(question)
     if not documents and route == "documents":
         route = "general"
-    if about_documents and not time_sensitive:
+    if about_files and not time_sensitive:
         route = "documents"
     elif time_sensitive:
-        route = "hybrid" if about_documents or route == "hybrid" else "web"
+        route = "hybrid" if about_files or route == "hybrid" else "web"
     time_sensitive = time_sensitive or route in ("web", "hybrid")
     if web_mode == "on" and route in ("general", "documents"):
         route = "hybrid" if route == "documents" else "web"

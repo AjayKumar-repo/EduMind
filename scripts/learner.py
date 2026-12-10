@@ -13,6 +13,7 @@ from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from scripts import grading
 from scripts.llm_config import CHAT_MODEL, LLMError, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
@@ -118,6 +119,8 @@ def teaching_context(question: str) -> Dict[str, object]:
 
 VERDICTS = {"correct": 1.0, "partial": 0.5, "misunderstood": 0.0}
 
+# The previous check, kept only so that earlier experiments can be rerun. On 450 expert-graded answers it accepted 1 of 150
+# correct ones, because it wrote its comment on what was missing before the verdict. The app uses grading.py instead.
 CHECK_PROMPT = """A student answered a quick question to check their understanding. Judge what they understood, not their wording, spelling or length.
 
 Question: {ask}
@@ -182,18 +185,18 @@ def forget_learner():
 def check_understanding(req: CheckAnswer):
     if not req.answer.strip():
         raise HTTPException(status_code=400, detail="Write an answer first.")
+    # The verdict comes from a rubric decided by code; feedback is written afterwards and cannot change it (see grading.py).
     try:
-        raw = llm_chat([{"role": "user", "content": CHECK_PROMPT.format(**req.model_dump())}], CHAT_MODEL,
-                       response_format=CHECK_SCHEMA, max_tokens=250, temperature=0.0)
-        result = parse_json_object(raw)
-        verdict, gap = result["verdict"], result["gap"].strip() or None
-        target = VERDICTS[verdict]
+        rubric = grading.rubric(req.ask, req.good_answer, req.answer)
+        verdict = grading.verdict(rubric, grading.RULE)
+        note = grading.feedback(req.ask, req.good_answer, req.answer, verdict, rubric)
     except LLMError as e:
         raise HTTPException(status_code=502, detail=str(e))
-    except (ValueError, KeyError, AttributeError):
+    except ValueError:
         raise HTTPException(status_code=502, detail="Couldn't check that answer. Please try again.")
-    record(target, req.topic, gap if verdict != "correct" else None)
-    return {"verdict": verdict, "comment": result["comment"], "gap": gap if verdict != "correct" else None, "learner": view()}
+    gap = (note["gap"] or None) if verdict != "correct" else None
+    record(VERDICTS[verdict], req.topic, gap)
+    return {"verdict": verdict, "comment": note["comment"], "gap": gap, "learner": view()}
 
 
 @router.post("/feedback")
