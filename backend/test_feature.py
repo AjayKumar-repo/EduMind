@@ -5,7 +5,7 @@ import random
 import uuid
 from typing import Dict, List, Optional, Set
 
-from scripts.llm_config import TEST_MODEL, LLMError, llm_chat, parse_json_object
+from backend.llm_config import TEST_MODEL, LLMError, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
 

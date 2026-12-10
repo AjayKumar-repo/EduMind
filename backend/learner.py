@@ -13,8 +13,8 @@ from typing import Dict, List, Literal, Optional
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from scripts import grading
-from scripts.llm_config import CHAT_MODEL, LLMError, llm_chat, parse_json_object
+from backend import grading
+from backend.llm_config import CHAT_MODEL, LLMError, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/learner", tags=["learner"])

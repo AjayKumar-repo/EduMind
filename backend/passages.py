@@ -12,7 +12,7 @@ from typing import List, Sequence, Tuple
 
 import numpy as np
 
-from scripts.ingest import get_embedder, get_vectorstore
+from backend.ingest import get_embedder, get_vectorstore
 
 TOP, DEPTH, RRF_K, OVERLAP = 3, 50, 60, 50
 _STOP = set("a an and are as at be been but by did do does for from had has have he her his how i if in is it its of on or she that the their them they "

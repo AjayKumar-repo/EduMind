@@ -7,28 +7,22 @@ __pycache__/
 .venv/
 venv/
 
-# Generated search indexes
-scripts/chroma_store/
-faiss_store/
-scripts/index.faiss
-scripts/chunks.pkl
+# Local data: uploaded documents, notes, learner profile and the search index
+backend/data/
+backend/user_data/
+backend/chroma_store/
 
-# User data (uploaded PDFs, notes, chat logs)
-scripts/data/
-scripts/user_data/
-data/
-kimi_memory.json
-
-# Node
+# Frontend
 node_modules/
-kimi-chat/build/
+frontend/build/
 
 # Local language models (several GB)
 ollama-models/
 
-# Local logs
+# Logs, editor and tool settings
 logs/
-
-# Editors / OS
+.claude/
+.vscode/
+.idea/
 .DS_Store
 Thumbs.db

@@ -1,0 +1,5 @@
+# Store text with LF line endings; Windows checkouts convert as needed.
+* text=auto
+*.png binary
+*.jpg binary
+*.ico binary

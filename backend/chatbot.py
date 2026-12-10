@@ -7,9 +7,9 @@ from collections import deque
 from datetime import date, datetime
 from typing import Deque, Dict, Iterator, List, Optional, Tuple
 
-from scripts import evidence, learner, passages, tutor, web_search
-from scripts.ingest import get_vectorstore
-from scripts.llm_config import CHAT_MODEL, llm_stream
+from backend import evidence, learner, passages, tutor, web_search
+from backend.ingest import get_vectorstore
+from backend.llm_config import CHAT_MODEL, llm_stream
 
 logger = logging.getLogger(__name__)
 

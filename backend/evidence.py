@@ -10,7 +10,7 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
-from scripts.llm_config import CHAT_MODEL, llm_chat, parse_json_object
+from backend.llm_config import CHAT_MODEL, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
 

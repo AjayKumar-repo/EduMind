@@ -7,7 +7,7 @@ import time
 import uuid
 from typing import Dict, List, Optional
 
-from scripts.llm_config import CHAT_MODEL, llm_chat
+from backend.llm_config import CHAT_MODEL, llm_chat
 
 NOTES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "user_data")
 NOTES_FILE = os.path.join(NOTES_DIR, "notes.json")

@@ -13,18 +13,17 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 # llm_config loads .env, so import it before anything that reads settings.
-from scripts.llm_config import (
+from backend.llm_config import (
     CHAT_MODEL, TEST_MODEL, UTILITY_MODEL, LLMError, llm_chat, missing_models, server_running, start_server,
 )
-from scripts.assessment import router as assessment_router
-from scripts.chatbot import answer_question, chat_events, clear_history
-from scripts.studio import build_audio_script, build_mindmap
-from scripts import notes_store, web_search
-from scripts.ingest import PDF_DIRECTORY, rebuild_vectorstore
-from scripts.learner import router as learner_router
-from scripts.reports_feature import router as reports_router
-from scripts.test_feature import create_mcq_test
-from scripts.websocket_chat import router as ws_router
+from backend.assessment import router as assessment_router
+from backend.chatbot import answer_question, chat_events, clear_history
+from backend.studio import build_audio_script, build_mindmap
+from backend import notes_store, web_search
+from backend.ingest import PDF_DIRECTORY, rebuild_vectorstore
+from backend.learner import router as learner_router
+from backend.reports_feature import router as reports_router
+from backend.test_feature import create_mcq_test
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
@@ -60,7 +59,6 @@ app.add_middleware(
 )
 
 app.include_router(assessment_router)
-app.include_router(ws_router)
 app.include_router(learner_router)
 app.include_router(reports_router, prefix="/api/reports", tags=["reports"])
 
