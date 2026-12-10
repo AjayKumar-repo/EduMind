@@ -25,8 +25,8 @@ import requests
 import trafilatura
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-from scripts import llm_config  # noqa: F401  (loads .env before the settings below are read)
-from scripts.ingest import get_embedder
+from backend import llm_config  # noqa: F401  (loads .env before the settings below are read)
+from backend.ingest import get_embedder
 
 logger = logging.getLogger(__name__)
 

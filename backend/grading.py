@@ -7,7 +7,7 @@ key ideas of the reference; code turns that into the verdict, and the feedback i
 import logging
 from typing import Dict, List, Optional
 
-from scripts.llm_config import CHAT_MODEL, llm_chat, parse_json_object
+from backend.llm_config import CHAT_MODEL, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
 

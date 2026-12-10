@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in EduMind doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Upload a PDF in Sources
+        2. Turn on Strict sources
+        3. Ask ...
+  - type: input
+    id: model
+    attributes:
+      label: Model and hardware
+      placeholder: qwen3:4b-instruct, RTX 3050 4 GB, 8 GB RAM, Windows 11
+  - type: textarea
+    id: logs
+    attributes:
+      label: Backend log or error message
+      render: text

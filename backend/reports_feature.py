@@ -20,18 +20,7 @@ class PerformanceResult(BaseModel):
 class KnowledgePointsRequest(BaseModel):
     history: List[PerformanceResult]
 
-# --- 1. Learner Type Badge (Placeholder) ---
-@router.get("/learner-style")
-async def get_learner_style():
-    """
-    In a real-world application with user accounts, this endpoint would fetch
-    the user's saved learning style from a database. For this project, the
-    frontend determines the style via assessment and manages it. This endpoint
-    serves as a structural placeholder for a complete modular system.
-    """
-    return {"learning_style": "Visual", "description": "You learn best through seeing information."}
-
-# --- 2. Knowledge Points System ---
+# --- Knowledge points ---
 @router.post("/knowledge-points")
 async def calculate_knowledge_points(req: KnowledgePointsRequest):
     """
@@ -75,7 +64,7 @@ async def calculate_knowledge_points(req: KnowledgePointsRequest):
         "testsCompleted": len(req.history)
     }
 
-# --- 3. Ebbinghaus Forgetting Curve ---
+# --- Forgetting curve ---
 @router.post("/forgetting-curve-data")
 async def get_forgetting_curve_data(req: KnowledgePointsRequest):
     """

@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from scripts import chatbot, evidence, grading, learner, passages, tutor, web_search
-from scripts.chatbot import _cited_documents, verify_citations
+from backend import chatbot, evidence, grading, learner, passages, tutor, web_search
+from backend.chatbot import _cited_documents, verify_citations
 
 
 def source(number, title, text):

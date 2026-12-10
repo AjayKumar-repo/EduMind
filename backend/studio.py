@@ -3,7 +3,7 @@ import json
 import logging
 from typing import Dict, List
 
-from scripts.llm_config import CHAT_MODEL, llm_chat, parse_json_object
+from backend.llm_config import CHAT_MODEL, llm_chat, parse_json_object
 
 logger = logging.getLogger(__name__)
 

@@ -1,81 +1,150 @@
-# 🧠 EduMind AI
+<div align="center">
 
-A personal tutor that works from your own PDFs, checks the live web for anything current, and adapts how it teaches to you. The language model, your documents and your notes stay on your computer, with no API key or usage fee.
+# EduMind
 
-## 🎯 Features
-- **Chat** grounded in your documents, with file and page citations
-- **Strict sources** (optional): answers only when a passage in your documents supports it
-- **Live web search** for questions whose answers change, with linked, dated sources
-- **Teaching that adapts**: diagrams, spoken explanations, exercises or flashcards, pitched at your level, with a quick check of understanding
-- **Tests**: 16 multiple-choice questions across four thinking skills, with a score breakdown
-- **Mind maps** and two-host **audio overviews** of the selected documents
-- **Notes** with AI helpers (summarize, explain, key terms, flashcards, quiz, improve)
-- **Learning-format assessment** to set a starting preference, which you can change at any time
+**An adaptive learning and tutoring platform that runs on your own laptop.**
 
-## 🛠️ How it works
+EduMind learns how you learn, teaches from your own documents, and checks its answers against them.
+The language model, your files and your notes never leave your computer.
+
+[![CI](https://github.com/AjayKumar-repo/EduMind/actions/workflows/ci.yml/badge.svg)](https://github.com/AjayKumar-repo/EduMind/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11](https://img.shields.io/badge/python-3.11-3776AB?logo=python&logoColor=white)
+![React 19](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![Ollama](https://img.shields.io/badge/runs%20locally-Ollama-000000)
+
+[Features](#features) · [How it works](#how-it-works) · [Getting started](#getting-started) · [Configuration](#configuration) · [Evaluation](#evaluation) · [Project structure](#project-structure)
+
+</div>
+
+---
+
+## Features
+
+| | |
+|---|---|
+| 📄 **Chat with your documents** | Ask about your PDFs and get answers with file and page citations. |
+| 🛡️ **Strict sources** | An optional mode that answers only when a passage in your documents supports the answer, and otherwise says so and shows the closest passages. |
+| 🎯 **Adaptive teaching** | Explanations follow your level (beginner, intermediate, advanced) and your preferred format: diagrams, spoken style, hands-on steps or memorisable notes. |
+| ✅ **Checks of understanding** | After an explanation, EduMind asks one question, grades your answer against the key ideas, and re-teaches what you missed. |
+| 📈 **Learner profile** | Your level and weak points are estimated from your answers, test scores and feedback, and you can always overrule them. |
+| 📝 **Practice tests** | 16 multiple-choice questions per document across four thinking skills, with a score breakdown and a forgetting curve. |
+| 🌐 **Live web search** | For questions that change over time, with linked, dated sources and citations checked against the page text. |
+| 🧠 **Study tools** | Mind maps, two-voice audio overviews and a notes workspace with AI helpers. |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Your message] --> B[Route<br/>intent and source]
+    B --> C[Evidence<br/>your documents or the web]
+    C --> D[Prompt<br/>intent + format + level + gaps]
+    D --> E[Local model<br/>Qwen3 4B via Ollama]
+    E --> F[Check sources<br/>verify citations]
+    F --> G[Aid and check question]
+    G --> H[Update learner profile]
+    H -. next explanation .-> D
+```
+
+- **Learner profile.** Every piece of evidence *t* (a graded answer, a test score, a "too hard" or "too easy" click) moves an ability estimate: *a ← a + w(t − a)*, with *w* = 0.25. Below 0.38 you are taught as a beginner and above 0.72 as advanced, once there are at least three pieces of evidence.
+- **Grading.** The model marks each key idea of the reference answer as covered, partly covered or missing, and code turns that into a verdict. Feedback is written afterwards and cannot change the verdict.
+- **Documents.** PDFs are split into 500-character chunks, embedded with `all-MiniLM-L6-v2` and stored in a local Chroma database. Strict sources joins neighbouring chunks and ranks them by keywords (BM25) and meaning.
+- **Everything local.** The model runs on your GPU through Ollama. Only web search, which you can switch off, sends a short query out.
+
 | Part | Technology |
 |---|---|
-| Language model | [Ollama](https://ollama.com) running `qwen3:4b-instruct` |
-| Search | `all-MiniLM-L6-v2` embeddings in a local Chroma database |
+| Language model | [Ollama](https://ollama.com) running `qwen3:4b-instruct` (4-bit) |
+| Document search | `all-MiniLM-L6-v2` embeddings in ChromaDB |
 | Web search | Wikipedia, arXiv and GDELT by default; Tavily, Brave or SerpAPI with a key |
-| Backend | Python, FastAPI (`scripts/`) |
-| Frontend | React, TypeScript (`kimi-chat/`) |
+| Backend | Python 3.11, FastAPI |
+| Frontend | React 19, TypeScript, Chart.js |
 
-PDFs are split into 500-character passages and embedded. For each question, the five closest passages from the selected documents are given to the model along with the question.
+## Getting started
 
-Each question is routed to your documents, the web, both, or general knowledge. Web pages are read, not just their search snippets, and ranked by relevance, authority and date. Before an answer is shown, every citation is checked: if the cited page doesn't contain the names and numbers in the sentence, the citation is moved or removed. Answers that couldn't be verified as current say so.
+**You need** Python 3.11, Node.js 20 and [Ollama](https://ollama.com/download). The default model needs about 4 GB of GPU memory; it also runs on a CPU, slowly. Commands are for Windows PowerShell.
 
-### Strict sources
-Turn on **Strict sources** in chat to answer only from the selected documents, without web search. For each question, the model must first copy a sentence that answers it, and code checks that the sentence is really there. If not, EduMind declines and shows the closest passages.
-
-The check makes mistakes in both directions. In our research test on 200 questions, it cut unsupported answers from 43% to 16%, but correct answers also fell from 92% to 78%, because it turned away questions the source does answer. The app uses a lighter search than that test. On 120 development questions, the app's check turned away 10 of 60 answerable questions and let through 9 of 60 unanswerable ones. Summaries, quizzes and exercises are written from your sources but can't be checked this way.
-
-### Privacy
-When web search runs, a short search query based on your question goes to the search provider, and EduMind visits the pages it finds. Your documents and notes are never uploaded. Use the **Web** button in chat to turn search off, or set `EDUMIND_SEARCH_PROVIDER=off` in `.env` to stay offline.
-
-### Searching the whole web
-The default needs no key but covers only Wikipedia, arXiv and GDELT news, so it can miss breaking news, prices and smaller sites. For full coverage, copy `.env.example` to `.env`, add a `TAVILY_API_KEY`, and restart the backend.
-
-## ▶️ Setup
-You need Python 3.11, Node.js and [Ollama](https://ollama.com/download). The default model needs about 4 GB of GPU memory; without a GPU it still runs, but slowly. Commands below are for Windows PowerShell.
-
-### 1. Install
+**1. Install**
 ```powershell
 git clone https://github.com/AjayKumar-repo/EduMind.git
 cd EduMind
 python -m venv .venv
 .venv\Scripts\pip install -r requirements.txt
-npm --prefix kimi-chat install
+npm --prefix frontend install
 ```
 
-### 2. Start the backend
-This also starts EduMind's own Ollama server on port 11435.
+**2. Start the backend.** This also starts EduMind's own Ollama server on port 11435.
 ```powershell
-.venv\Scripts\python -m uvicorn scripts.api:app --host 127.0.0.1 --port 8000
+.venv\Scripts\python -m uvicorn backend.api:app --host 127.0.0.1 --port 8000
 ```
 
-### 3. Download the model
-Only needed once (2.5 GB). Run it in a second terminal while the backend is running.
+**3. Download the model** (once, 2.5 GB), in a second terminal while the backend runs:
 ```powershell
 $env:OLLAMA_HOST = "127.0.0.1:11435"
 ollama pull qwen3:4b-instruct
 ```
 
-### 4. Start the frontend
+**4. Start the frontend** and open http://localhost:3000:
 ```powershell
-npm --prefix kimi-chat start
-```
-Open http://localhost:3000. The frontend must run on port 3000.
-
-The first run needs the internet to download the model, the embedding model and the packages. To use a different model, see `.env.example`.
-
-### Run the tests
-```powershell
-.venv\Scripts\python -m unittest discover tests
+npm --prefix frontend start
 ```
 
-## ⚠️ Limits
-A 4-billion-parameter model makes more mistakes than large cloud models. Check important answers against the cited page. Learning formats are preferences, not diagnoses: research doesn't show that matching a "learning style" improves results.
+## Configuration
 
-## 👨‍💻 Author
-**Ajay Kumar**: Aspiring AI Engineer, AIML Student
+Everything is optional. Copy `.env.example` to `.env` to change a default.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `EDUMIND_MODEL` | `qwen3:4b-instruct` | Any text model from the [Ollama library](https://ollama.com/library) |
+| `EDUMIND_CONTEXT_TOKENS` | `8192` | Lower it if you run out of GPU memory |
+| `EDUMIND_SEARCH_PROVIDER` | `auto` | `auto`, `tavily`, `brave`, `serpapi`, `open` or `off` |
+| `TAVILY_API_KEY` | | Searches the whole web instead of Wikipedia, arXiv and GDELT |
+
+**Privacy.** Your documents, notes and learner profile stay in `backend/data` and `backend/user_data` on your computer. When web search runs, a short query goes to the search provider and EduMind reads the pages it finds; turn it off with the **Web** button or `EDUMIND_SEARCH_PROVIDER=off`.
+
+## Evaluation
+
+The components were tested on public data, with confusion matrices and 95% confidence intervals. These are results for the parts, not for learning: no study with students has been done yet.
+
+| Component | Result |
+|---|---|
+| Answers from documents | Correct answers rose from 29% without excerpts to 83% with them (SQuAD 2.0) |
+| Strict sources | Unsupported answers fell from 43% to 16% on held-out questions, at the cost of refusing some answerable ones |
+| Adapted explanations | An independent model recognised the requested level in 58% and the format in 68% of explanations (chance: 33% and 25%) |
+| Understanding check | On 450 expert-graded SciEntsBank answers, the redesigned check reached macro-F1 0.58, up from 0.39 |
+
+## Project structure
+
+```
+EduMind/
+├── backend/            FastAPI server: chat, grading, learner profile, search, tests, studio
+│   ├── api.py          HTTP endpoints
+│   ├── chatbot.py      routing, evidence, prompts and streaming answers
+│   ├── learner.py      learner profile and checks of understanding
+│   ├── grading.py      rubric-based grading
+│   ├── tutor.py        intents, teaching instructions and learning aids
+│   ├── evidence.py     strict sources: quoted-evidence check
+│   ├── passages.py     strict sources: passage search
+│   └── web_search.py   live web search with citation checks
+├── frontend/           React + TypeScript client
+├── tests/              unit tests that need no language model
+├── .env.example        optional settings
+└── requirements.txt
+```
+
+## Development
+
+```powershell
+.venv\Scripts\python -m unittest discover tests   # backend tests
+npx tsc --noEmit -p frontend                       # frontend type check
+```
+
+Every pull request runs both on GitHub Actions. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Limits
+
+A 4-billion-parameter model makes more mistakes than large cloud models, so check important answers against the cited page. The understanding check still marks about half of correct answers as only partly correct. Learning formats are preferences, not diagnoses: research does not show that matching a "learning style" improves results.
+
+## License
+
+[MIT](LICENSE) © 2026 Ajay Kumar
