@@ -1,6 +1,6 @@
 // What appears under an answer: where it came from, a learning aid, and a quick check of understanding.
 import React, { useEffect, useState } from "react";
-import { ArrowRight, BookOpen, Check, Copy, ExternalLink, FileText, Globe, Lightbulb, RotateCw, TriangleAlert, Volume2 } from "lucide-react";
+import { ArrowRight, BookOpen, Check, Copy, ExternalLink, FileText, Globe, Lightbulb, RotateCw, ShieldCheck, TriangleAlert, Volume2 } from "lucide-react";
 import { Aid, CheckResult, DocumentSource, Learner, learnerApi, UnderstandingCheck, WebSource } from "../api";
 
 const formatDate = (iso: string) =>
@@ -99,7 +99,8 @@ export const Sources: React.FC<{
   web: WebSource[];
   documents: DocumentSource[];
   notice: string | null;
-}> = ({ basis, web, documents, notice }) => {
+  declined?: boolean;
+}> = ({ basis, web, documents, notice, declined }) => {
   const [showOthers, setShowOthers] = useState(false);
   const cited = web.filter((s) => s.cited);
   const confirming = web.filter((s) => s.confirms);
@@ -112,12 +113,19 @@ export const Sources: React.FC<{
         </p>
       )}
       <p className="ax-basis">
-        {basis.map((b) => (
-          <span key={b} className={`ax-badge is-${b}`}>
-            {BASIS[b].icon}
-            {BASIS[b].text}
+        {declined ? (
+          <span className="ax-badge is-general">
+            <ShieldCheck size={13} />
+            No evidence found in your sources
           </span>
-        ))}
+        ) : (
+          basis.map((b) => (
+            <span key={b} className={`ax-badge is-${b}`}>
+              {BASIS[b].icon}
+              {BASIS[b].text}
+            </span>
+          ))
+        )}
       </p>
       {cited.length > 0 && (
         <>
@@ -155,7 +163,7 @@ export const Sources: React.FC<{
       )}
       {documents.length > 0 && (
         <>
-          <h4>Your documents</h4>
+          <h4>{declined ? "Closest passages, in case the check was too strict" : "Your documents"}</h4>
           <ul>
             {documents.map((d) => (
               <li key={`${d.name}-${d.page}`} className="ax-source">

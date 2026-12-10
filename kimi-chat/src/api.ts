@@ -51,13 +51,14 @@ export type ChatEvent =
       basis: ("web" | "documents" | "general")[];
       web_sources: WebSource[];
       document_sources: DocumentSource[];
+      declined: boolean; // strict sources found no evidence; document_sources are then the closest passages
     }
   | { type: "aid"; topic: string; check: UnderstandingCheck; aid: Aid | null }
   | { type: "error"; text: string };
 
 /** Ask a question, calling onEvent as the answer is prepared. The backend sends one JSON event per line. */
 export async function streamChat(
-  body: { message: string; active_documents: string[]; learning_style?: string | null; web_mode: WebMode },
+  body: { message: string; active_documents: string[]; learning_style?: string | null; web_mode: WebMode; strict: boolean },
   onEvent: (event: ChatEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

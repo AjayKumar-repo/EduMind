@@ -1,8 +1,11 @@
 """Checks for the parts of chat that must not depend on the language model. Run: python -m unittest discover tests"""
 import unittest
 from datetime import date
+from unittest.mock import patch
 
-from scripts import learner, tutor, web_search
+import numpy as np
+
+from scripts import chatbot, evidence, grading, learner, passages, tutor, web_search
 from scripts.chatbot import _cited_documents, verify_citations
 
 
@@ -63,6 +66,93 @@ class Web(unittest.TestCase):
     def test_only_declared_dates_are_used(self):
         self.assertEqual(web_search._declared_date(b'<meta property="article:published_time" content="2026-05-10T08:00:00Z">'), "2026-05-10")
         self.assertIsNone(web_search._declared_date(b"<p>Last seen on 20 November 2025</p>"))
+
+
+class StrictSources(unittest.TestCase):
+    PASSAGES = [("notes.pdf, p. 1", "The Normans settled in northern France."), ("notes.pdf, p. 4", "Rollo was the first ruler of Normandy, from 911.")]
+
+    def check(self, reply, passages=None):
+        with patch.object(evidence, "llm_chat", return_value=reply):
+            return evidence.find_evidence("Who first ruled Normandy?", self.PASSAGES if passages is None else passages)
+
+    def test_a_real_quote_is_needed(self):
+        reply = '{"a_asked": "", "b_quote": "%s", "c_difference": "none", "verdict": "%s"}'
+        self.assertEqual(self.check(reply % ("Rollo was the first ruler of Normandy", "SUPPORTED")).tag, "notes.pdf, p. 4")
+        self.assertIsNone(self.check(reply % ("Duke Robert ruled the whole of England in 1050", "SUPPORTED")))
+        self.assertIsNone(self.check(reply % ("Rollo was the first ruler of Normandy", "UNSUPPORTED")))
+        self.assertIsNone(self.check(reply % ("", "SUPPORTED")))
+
+    def test_quotes_survive_pdf_line_breaks(self):
+        page = [("a.pdf, p. 2", "We use domain-\nspeciﬁc pre-\ntraining on Reddit posts.")]
+        self.assertTrue(evidence.locate("We use domain-specific pretraining on Reddit posts.", page))
+        self.assertIn("pretraining", passages._words(page[0][1]))
+
+    def test_declines_when_nothing_can_be_checked(self):
+        self.assertIsNone(self.check("not json"))
+        self.assertIsNone(self.check("{}", []))
+
+    def events(self, intent, found, question="Who first ruled Normandy?"):
+        plan = tutor.Plan(intent, "web", question, "facts", True)
+        with patch.object(tutor, "plan", return_value=plan), patch.object(chatbot, "get_vectorstore"), \
+                patch.object(chatbot, "_openings", return_value=[]), patch.object(passages, "search", return_value=self.PASSAGES), \
+                patch.object(evidence, "find_evidence", return_value=found) as check, patch.object(chatbot, "_remember"), \
+                patch.object(chatbot, "_recent_history", return_value=[]), patch.object(web_search, "search") as search, \
+                patch.object(chatbot, "llm_stream", return_value=iter(["Rollo."])) as write:
+            events = list(chatbot.chat_events(question, ["notes.pdf"], strict=True))
+        self.assertFalse(search.called)
+        return events[-1], check.called, write.called
+
+    def test_neighbouring_chunks_are_joined_within_a_page(self):
+        texts = ["Rollo was a Viking who", "a Viking who ruled Normandy.", "Steam engines use pistons."]
+        self.assertEqual(passages.windows(texts, [1, 1, 2]), [((0, 1), "Rollo was a Viking who ruled Normandy."), ((2,), texts[2])])
+        best = passages.rank("Who ruled Normandy?", texts, [1, 1, 2], np.array([0.2, 0.6, 0.1]))
+        self.assertEqual(best[0][0], (0, 1))
+        self.assertEqual(passages.rank("Who?", [], [], np.array([])), [])
+
+    def test_no_evidence_means_no_answer_is_written(self):
+        done, checked, written = self.events("answer", None)
+        self.assertTrue(checked and done["declined"] and not written)
+        self.assertEqual((done["text"], len(done["document_sources"])), (evidence.REFUSAL, 2))
+
+    def test_evidence_is_shown_first(self):
+        done, _, written = self.events("answer", evidence.Evidence("notes.pdf, p. 4", "Rollo was the first ruler"))
+        self.assertTrue(written and not done["declined"])
+        self.assertEqual(done["document_sources"][0], {"name": "notes.pdf", "page": 4, "excerpt": "Rollo was the first ruler"})
+
+    def test_whole_document_tasks_say_they_are_unchecked(self):
+        done, checked, _ = self.events("quiz", None)
+        self.assertFalse(checked or done["declined"])
+        self.assertIn("not evidence-checked", done["notice"])
+
+
+class Grading(unittest.TestCase):
+    def rubric(self, *status, contradicts=False):
+        return {"ideas": [{"idea": f"idea {i}", "status": s} for i, s in enumerate(status)], "contradicts": contradicts}
+
+    def test_verdict_comes_from_the_rubric(self):
+        self.assertEqual(grading.verdict(self.rubric("covered", "covered")), "correct")
+        self.assertEqual(grading.verdict(self.rubric("covered", "missing")), "partial")
+        self.assertEqual(grading.verdict(self.rubric("missing", "missing")), "misunderstood")
+        self.assertEqual(grading.verdict(self.rubric("covered", "covered", contradicts=True)), "misunderstood")
+
+    def test_partial_credit_boundaries(self):
+        mostly = self.rubric("covered", "covered", "partly")
+        self.assertEqual([grading.verdict(mostly, r) for r in ("R1", "R2", "R3")], ["partial", "correct", "correct"])
+        vague = self.rubric("partly", "partly")
+        self.assertEqual([grading.verdict(vague, r) for r in ("R1", "R2", "R3")], ["partial", "partial", "partial"])
+
+    def test_the_app_records_the_rubric_verdict(self):
+        reply = '{"a_ideas": [{"idea": "base case", "status": "covered"}, {"idea": "stops calls", "status": "partly"}], "b_contradicts": "no"}'
+        notes = '{"comment": "Right: the base case stops it.", "gap": "anything"}'
+        with patch.object(grading, "llm_chat", side_effect=[reply, notes]), patch.object(learner, "record") as record, patch.object(learner, "view", return_value={}):
+            out = learner.check_understanding(learner.CheckAnswer(topic="recursion", ask="What stops recursion?", good_answer="A base case.", answer="The base case."))
+        self.assertEqual((out["verdict"], out["gap"]), ("correct", None))
+        record.assert_called_once_with(1.0, "recursion", None)
+
+    def test_feedback_cannot_change_the_verdict(self):
+        with patch.object(grading, "llm_chat", return_value='{"comment": "Good, but add more detail.", "gap": "more detail"}'):
+            out = grading.feedback("Q", "Ref", "Ans", "correct", self.rubric("covered"))
+        self.assertEqual(out["gap"], "")
 
 
 class Level(unittest.TestCase):
