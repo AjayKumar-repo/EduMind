@@ -1,0 +1,23 @@
+# Shared settings for every research experiment. Paths are relative to research/.
+project: edumind_research
+seed: 42
+
+paths:
+  data_raw: data/raw
+  data_interim: data/interim
+  data_processed: data/processed
+  data_splits: data/splits
+  experiments: experiments
+  reports: reports
+  baselines: results                # published reference results; never written by code
+
+storage:
+  # pyarrow installed 11 Dec 2026: tables as Parquet, records also as JSONL for inspection.
+  table_format: parquet
+
+bootstrap:
+  replicates: 2000
+  confidence: 0.95
+
+hardware_guard:
+  gpu_max_temperature_c: 75        # the laptop switched off three times under sustained load
