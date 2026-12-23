@@ -1,0 +1,7 @@
+# Research dependencies on top of the app's requirements.txt (../requirements.txt).
+# Already in the app environment: numpy, scipy, scikit-learn, PyYAML, torch, sentence-transformers.
+pandas>=2.2
+pyarrow>=17
+pytest>=8
+statsmodels>=0.14
+matplotlib>=3.9

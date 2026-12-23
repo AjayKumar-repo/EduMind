@@ -1,0 +1,66 @@
+# Dataset registry. status: available | needs_download | needs_account | blocked_licence | not_suitable
+# Nothing here is downloaded automatically.
+datasets:
+  scientsbank:
+    task: short_answer_grading
+    source_url: https://huggingface.co/datasets/nkazi/SciEntsBank
+    original_source: SemEval-2013 Task 7, Student Response Analysis (Dzikovska et al., 2013)
+    version: nkazi/SciEntsBank (Hugging Face mirror of the SemEval-2013 release)
+    licence: CC BY 4.0
+    licence_status: verified_on_mirror_card
+    citation: "M. Dzikovska et al., SemEval-2013 Task 7: The Joint Student Response Analysis and 8th Recognizing Textual Entailment Challenge, SemEval 2013, pp. 263-274."
+    local_files:
+      - data/raw/scientsbank/train-00001.parquet
+      - data/raw/scientsbank/test-ua-00001.parquet
+      - data/raw/scientsbank/test-uq-00001.parquet
+      - data/raw/scientsbank/test-ud-00001.parquet
+    status: available
+    notes: "Splits are the official train / test-UA (unseen answers) / test-UQ (unseen questions) / test-UD (unseen domains). No official development split: one must be carved from train."
+
+  squad_v2:
+    task: grounded_qa_and_abstention
+    source_url: https://rajpurkar.github.io/SQuAD-explorer/
+    version: SQuAD 2.0 development set (dev-v2.0.json)
+    licence: CC BY-SA 4.0
+    licence_status: verified_official_site
+    citation: "P. Rajpurkar, R. Jia, P. Liang, Know What You Don't Know: Unanswerable Questions for SQuAD, ACL 2018."
+    local_files:
+      - data/raw/squad2-dev.json
+    status: available
+    notes: "Only the development set is on disk. The earlier experiments split its 35 articles 12 (development) / 23 (test) with seed 20261208."
+
+  assistments:
+    task: knowledge_tracing
+    source_url: https://sites.google.com/site/assistmentsdata/home/2009-2010-assistment-data/skill-builder-data-2009-2010
+    download_url: https://drive.google.com/file/d/1NNXHFRxcArrU0ZJSb9BIL56vmUt5FhlE/view
+    version: 2009-2010 skill builder, corrected (collapsed)
+    licence: "ASSISTments terms of use (WPI letter of conditions): no re-identification, no redistribution, acknowledge ASSISTments TestBed, publish code"
+    licence_status: verified_official_site   # terms read on the official site
+    citation: "Dataset page URL above; Feng, Heffernan & Koedinger (2009), User Modeling and User-Adapted Interaction 19, 243-266."
+    local_files:
+      - data/raw/assistments/skill_builder_data_corrected_collapsed.csv
+    expected_sha256: 162ef8d2d28bcbfea6591a282994062bd8d5eaa00636544292a0d268dca6e5da   # 64,412,812 bytes, downloaded 2026-12-14
+    status: available
+    notes: "Latin-1 encoded. 346,860 rows, 4,217 learners, 26,688 problems, 149 skill labels (incl. combined e.g. 1_13). 63,755 rows have no skill; 71,402 rows are scaffolding (original = 0); 4,779 repeated (user, problem) pairs. No timestamps: order comes from order_id. Never commit or share the file."
+
+  ednet_kt1:
+    task: knowledge_tracing
+    source_url: https://github.com/riiid/ednet
+    version: EdNet-KT1
+    licence: CC BY-NC 4.0
+    licence_status: needs_review
+    citation: "Y. Choi et al., EdNet: A Large-Scale Hierarchical Dataset in Education, AIED 2020."
+    local_files: []
+    status: needs_download
+    notes: "Large; correctness needs the contents (answer key) file. Start with a learner subset."
+
+  junyi:
+    task: knowledge_tracing
+    source_url: https://www.kaggle.com/datasets/junyiacademy
+    version: to_be_chosen
+    licence: to_be_verified   # platform content is attribution / non-commercial / share-alike
+    licence_status: needs_review
+    citation: to_be_added_from_chosen_version
+    local_files: []
+    status: needs_account
+    notes: "Needs a Kaggle account."

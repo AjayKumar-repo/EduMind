@@ -1,0 +1,6 @@
+# Datasets and generated files stay on your computer. Never commit ASSISTments data.
+/data/
+/experiments/
+/reports/
+/tables/
+*.parquet

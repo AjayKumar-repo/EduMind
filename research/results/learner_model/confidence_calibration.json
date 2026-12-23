@@ -1,0 +1,67 @@
+{
+ "made": "2026-12-14T18:44:03+00:00",
+ "answers": 1524,
+ "b3_settings": {
+  "C": 10.0,
+  "class_weight": "balanced",
+  "dev_mean_macro_f1": 0.7298920416638996
+ },
+ "g1_errors": 0,
+ "graders": {
+  "B3": {
+   "accuracy": 0.7408,
+   "accept_correct": 0.5491,
+   "accept_wrong": 0.141
+  },
+  "G1": {
+   "accuracy": 0.7133,
+   "accept_correct": 0.4406,
+   "accept_wrong": 0.1188
+  }
+ },
+ "confidence_sources": {
+  "c_S1": {
+   "grader": "B3",
+   "mean_c": 0.7357,
+   "auc_for_right_verdict": 0.667,
+   "ece": 0.0136,
+   "brier": 0.1798
+  },
+  "c_oracle_B3": {
+   "grader": "B3",
+   "mean_c": 0.7408,
+   "auc_for_right_verdict": 1.0,
+   "ece": 0.0,
+   "brier": 0.0
+  },
+  "c_S2": {
+   "grader": "G1",
+   "mean_c": 0.7139,
+   "auc_for_right_verdict": 0.6742,
+   "ece": 0.0247,
+   "brier": 0.1772
+  },
+  "c_S3": {
+   "grader": "G1",
+   "mean_c": 0.7106,
+   "auc_for_right_verdict": 0.7059,
+   "ece": 0.0485,
+   "brier": 0.1815
+  },
+  "c_S4": {
+   "grader": "G1",
+   "mean_c": 0.7123,
+   "auc_for_right_verdict": 0.7961,
+   "ece": 0.0231,
+   "brier": 0.1572
+  },
+  "c_oracle_G1": {
+   "grader": "G1",
+   "mean_c": 0.7133,
+   "auc_for_right_verdict": 1.0,
+   "ece": 0.0,
+   "brier": 0.0
+  }
+ },
+ "pool_sha256": "1afc3a34b0858747d56758a4b26219c2a9314f8ff6525a55340aba85e3ab32af"
+}

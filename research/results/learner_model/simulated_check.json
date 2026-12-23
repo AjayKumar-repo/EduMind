@@ -1,0 +1,206 @@
+{
+  "note": "simulated learners; checks the pipeline only, not evidence about real students",
+  "seed": 20261214,
+  "answers": 50192,
+  "learners": 1000,
+  "conditions": {
+    "clean": {
+      "rates": null,
+      "models": {
+        "R0_overall_rate": {
+          "auc": 0.5,
+          "log_loss": 0.6679,
+          "brier": 0.2375,
+          "ece": 0.0211,
+          "accuracy": 0.6139
+        },
+        "R1_item_rate": {
+          "auc": 0.6089,
+          "log_loss": 0.651,
+          "brier": 0.2295,
+          "ece": 0.0207,
+          "accuracy": 0.6168
+        },
+        "A0_exponential_shipped": {
+          "auc": 0.6851,
+          "log_loss": 0.6634,
+          "brier": 0.2288,
+          "ece": 0.0913,
+          "accuracy": 0.6365
+        },
+        "B_bkt": {
+          "auc": 0.7647,
+          "log_loss": 0.5563,
+          "brier": 0.1891,
+          "ece": 0.0166,
+          "accuracy": 0.7041
+        },
+        "C_elo": {
+          "auc": 0.6901,
+          "log_loss": 0.6148,
+          "brier": 0.2136,
+          "ece": 0.0312,
+          "accuracy": 0.6498
+        },
+        "oracle_true_p": {
+          "auc": 0.8824,
+          "log_loss": 0.4023,
+          "brier": 0.1233,
+          "ece": 0.0048,
+          "accuracy": 0.8442
+        }
+      }
+    },
+    "random_10": {
+      "rates": {
+        "accept_correct": 0.9,
+        "accept_wrong": 0.1
+      },
+      "models": {
+        "R0_overall_rate": {
+          "auc": 0.5,
+          "log_loss": 0.6708,
+          "brier": 0.2389,
+          "ece": 0.0432,
+          "accuracy": 0.6139
+        },
+        "R1_item_rate": {
+          "auc": 0.6045,
+          "log_loss": 0.6557,
+          "brier": 0.2317,
+          "ece": 0.0427,
+          "accuracy": 0.6196
+        },
+        "A0_exponential_shipped": {
+          "auc": 0.6514,
+          "log_loss": 0.6825,
+          "brier": 0.239,
+          "ece": 0.1014,
+          "accuracy": 0.6106
+        },
+        "B_bkt": {
+          "auc": 0.7447,
+          "log_loss": 0.5842,
+          "brier": 0.1995,
+          "ece": 0.0476,
+          "accuracy": 0.6881
+        },
+        "C_elo": {
+          "auc": 0.6656,
+          "log_loss": 0.6295,
+          "brier": 0.2201,
+          "ece": 0.0299,
+          "accuracy": 0.635
+        },
+        "oracle_true_p": {
+          "auc": 0.8824,
+          "log_loss": 0.4023,
+          "brier": 0.1233,
+          "ece": 0.0048,
+          "accuracy": 0.8442
+        }
+      }
+    },
+    "random_20": {
+      "rates": {
+        "accept_correct": 0.8,
+        "accept_wrong": 0.2
+      },
+      "models": {
+        "R0_overall_rate": {
+          "auc": 0.5,
+          "log_loss": 0.6756,
+          "brier": 0.2413,
+          "ece": 0.065,
+          "accuracy": 0.6139
+        },
+        "R1_item_rate": {
+          "auc": 0.5966,
+          "log_loss": 0.6634,
+          "brier": 0.2353,
+          "ece": 0.0644,
+          "accuracy": 0.6144
+        },
+        "A0_exponential_shipped": {
+          "auc": 0.6094,
+          "log_loss": 0.7092,
+          "brier": 0.2518,
+          "ece": 0.1209,
+          "accuracy": 0.5762
+        },
+        "B_bkt": {
+          "auc": 0.7252,
+          "log_loss": 0.6142,
+          "brier": 0.2121,
+          "ece": 0.0734,
+          "accuracy": 0.672
+        },
+        "C_elo": {
+          "auc": 0.625,
+          "log_loss": 0.6539,
+          "brier": 0.2312,
+          "ece": 0.0499,
+          "accuracy": 0.6064
+        },
+        "oracle_true_p": {
+          "auc": 0.8824,
+          "log_loss": 0.4023,
+          "brier": 0.1233,
+          "ece": 0.0048,
+          "accuracy": 0.8442
+        }
+      }
+    },
+    "G1_like": {
+      "rates": {
+        "accept_correct": 0.536,
+        "accept_wrong": 0.169
+      },
+      "models": {
+        "R0_overall_rate": {
+          "auc": 0.5,
+          "log_loss": 0.7773,
+          "brier": 0.2911,
+          "ece": 0.2326,
+          "accuracy": 0.3861
+        },
+        "R1_item_rate": {
+          "auc": 0.5835,
+          "log_loss": 0.7689,
+          "brier": 0.2868,
+          "ece": 0.232,
+          "accuracy": 0.3861
+        },
+        "A0_exponential_shipped": {
+          "auc": 0.5502,
+          "log_loss": 0.8596,
+          "brier": 0.3075,
+          "ece": 0.2213,
+          "accuracy": 0.4907
+        },
+        "B_bkt": {
+          "auc": 0.7012,
+          "log_loss": 0.7424,
+          "brier": 0.274,
+          "ece": 0.2316,
+          "accuracy": 0.4143
+        },
+        "C_elo": {
+          "auc": 0.5686,
+          "log_loss": 0.7849,
+          "brier": 0.2892,
+          "ece": 0.2237,
+          "accuracy": 0.4849
+        },
+        "oracle_true_p": {
+          "auc": 0.8824,
+          "log_loss": 0.4023,
+          "brier": 0.1233,
+          "ece": 0.0048,
+          "accuracy": 0.8442
+        }
+      }
+    }
+  },
+  "seconds": 84.7
+}
